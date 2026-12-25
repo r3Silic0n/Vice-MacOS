@@ -29,6 +29,148 @@
 
 #include "vice.h"
 
+#ifdef VICE_COCOA_UI
+
+/* The monitor runs in a native window, see cocoa_monitor.m */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "charset.h"
+#include "console.h"
+#include "lib.h"
+#include "monitor.h"
+#include "uimon.h"
+#include "ui.h"
+#include "uimenu.h"
+#include "videoarch.h"
+
+#include "cocoa_bridge.h"
+
+static console_t mon_console = { 80, 25, 1, 0, NULL };
+static int mon_active = 0;
+
+static void mon_leave(int keep_open)
+{
+    if (mon_active) {
+        mon_active = 0;
+        co_mon_close(keep_open);
+        cu_flush_keys();
+        sdl_ui_activate_post_action();
+    }
+}
+
+void uimon_window_close(void)
+{
+    mon_leave(0);
+}
+
+console_t *uimon_window_open(bool display_now)
+{
+    if (!mon_active) {
+        mon_active = 1;
+        sdl_ui_activate_pre_action();
+    }
+    co_mon_open(display_now ? 1 : 0);
+    return &mon_console;
+}
+
+void uimon_window_suspend(void)
+{
+    mon_leave(1);
+}
+
+console_t *uimon_window_resume(void)
+{
+    return uimon_window_open(true);
+}
+
+int uimon_out(const char *buffer)
+{
+    co_mon_out(buffer);
+    return 0;
+}
+
+/* PETSCII/screencodes: letters and digits as ASCII, everything else as '.' */
+static int out_converted(const char *buffer, int num, int screencode, int upper)
+{
+    char *text = lib_malloc((size_t)num + 1);
+    int i;
+
+    for (i = 0; i < num; i++) {
+        uint8_t c = (uint8_t)buffer[i];
+
+        if (screencode) {
+            c = charset_screencode_to_petscii(c & 0x7f);
+        }
+        if (c >= 0x20 && c <= 0x3f) {
+            text[i] = (char)c;
+        } else if (c >= 0x40 && c <= 0x5f) {
+            text[i] = (char)(c >= 0x41 && c <= 0x5a && !upper ? c + 0x20 : c);
+        } else if (((c >= 0xc1 && c <= 0xda) || (c >= 0x61 && c <= 0x7a)) && !upper) {
+            text[i] = (char)((c & 0x1f) | 0x40);
+        } else {
+            text[i] = '.';
+        }
+    }
+    text[num] = 0;
+    co_mon_out(text);
+    lib_free(text);
+    return 0;
+}
+
+int uimon_petscii_out(const char *buffer, int num)
+{
+    return out_converted(buffer, num, 0, 0);
+}
+
+int uimon_petscii_upper_out(const char *buffer, int num)
+{
+    return out_converted(buffer, num, 0, 1);
+}
+
+int uimon_scrcode_out(const char *buffer, int num)
+{
+    return out_converted(buffer, num, 1, 0);
+}
+
+int uimon_scrcode_upper_out(const char *buffer, int num)
+{
+    return out_converted(buffer, num, 1, 1);
+}
+
+char *uimon_get_in(char **ppchCommandLine, const char *prompt)
+{
+    char *line = co_mon_read(prompt);
+    char *result = lib_strdup(line != NULL ? line : "x");
+
+    if (line != NULL) {
+        free(line);
+    }
+    return result;
+}
+
+void uimon_notify_change(void)
+{
+    sdl_ui_refresh();
+}
+
+void uimon_set_interface(monitor_interface_t **monitor_interface_init, int count)
+{
+}
+
+int console_init(void)
+{
+    return 0;
+}
+
+int console_close_all(void)
+{
+    return 0;
+}
+
+#else /* VICE_COCOA_UI */
+
 #include "charset.h"
 #include "console.h"
 #if defined(UNIX_COMPILE)
@@ -461,3 +603,5 @@ int console_close_all(void)
     console_log_local = NULL;
     return 0;
 }
+
+#endif /* VICE_COCOA_UI */

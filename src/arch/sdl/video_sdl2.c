@@ -73,6 +73,10 @@
 #include "vkbd.h"
 #include "vsidui_sdl.h"
 #include "vsync.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 #ifdef SDL_DEBUG
 #define DBG(x) log_printf  x
@@ -554,6 +558,146 @@ void video_shutdown(void)
 /* ------------------------------------------------------------------------- */
 /* static helper functions */
 
+#ifdef VICE_COCOA_UI
+static int cocoa_logical_w[MAX_CANVAS_NUM];
+static int cocoa_logical_h[MAX_CANVAS_NUM];
+
+/* Height of the native status bar in window coordinates */
+static int cocoa_bar_height(SDL_Window *window)
+{
+    if (machine_class == VICE_MACHINE_VSID
+        || !(uistatusbar_state & (UISTATUSBAR_ACTIVE | UISTATUSBAR_ACTIVE_VDC))
+        || (window != NULL && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN))) {
+        return 0;
+    }
+    return CO_STATUSBAR_HEIGHT;
+}
+
+/* Show/hide the status bar and make room for it */
+static void cocoa_update_bar(video_container_t *container)
+{
+    int height = cocoa_bar_height(container->window);
+    int fullscreen = (SDL_GetWindowFlags(container->window) & SDL_WINDOW_FULLSCREEN) != 0;
+
+    if (height != container->bar_height) {
+        int change = height - container->bar_height;
+
+        container->bar_height = height;
+        sdl_correct_logical_and_minimum_size();
+        /* entering and leaving fullscreen restores the window size by itself */
+        if (!fullscreen && !container->bar_was_fullscreen
+            && !(SDL_GetWindowFlags(container->window) & SDL_WINDOW_MAXIMIZED)) {
+            int w, h;
+
+            SDL_GetWindowSize(container->window, &w, &h);
+            SDL_SetWindowSize(container->window, w, h + change);
+        }
+    }
+    container->bar_was_fullscreen = fullscreen;
+    co_sb_update(cocoa_window(container->window), height > 0);
+}
+
+/* Output rectangle in renderer pixels: as large as possible above the status bar */
+static void cocoa_calc_rect(video_canvas_t *canvas, SDL_Rect *dst)
+{
+    video_container_t *container = canvas->container;
+    int ow, oh, ww, wh, bar;
+    double lw, lh, scale;
+
+    SDL_GetRendererOutputSize(container->renderer, &ow, &oh);
+    SDL_GetWindowSize(container->window, &ww, &wh);
+    bar = cocoa_bar_height(container->window);
+    if (ww > 0) {
+        bar = bar * ow / ww;
+    }
+    oh -= bar;
+    if (oh < 1) {
+        oh = 1;
+    }
+
+    lw = canvas->width;
+    lh = canvas->height;
+    if (canvas->videoconfig->aspect_mode != VIDEO_ASPECT_MODE_NONE) {
+        lw *= (canvas->videoconfig->aspect_mode == VIDEO_ASPECT_MODE_CUSTOM)
+            ? canvas->videoconfig->aspect_ratio : canvas->geometry->pixel_aspect_ratio;
+    }
+
+    if (canvas->videoconfig->rotate) {
+        /* dst is the rectangle before it is turned around its center */
+        scale = (oh / lw < ow / lh) ? oh / lw : ow / lh;
+        dst->w = (int)(lw * scale + 0.5);
+        dst->h = (int)(lh * scale + 0.5);
+    } else if (canvas->videoconfig->aspect_mode == VIDEO_ASPECT_MODE_NONE) {
+        dst->w = ow;
+        dst->h = oh;
+    } else {
+        scale = (ow / lw < oh / lh) ? ow / lw : oh / lh;
+        dst->w = (int)(lw * scale + 0.5);
+        dst->h = (int)(lh * scale + 0.5);
+    }
+    dst->x = (ow - dst->w) / 2;
+    dst->y = (oh - dst->h) / 2;
+}
+
+/* While the user drags the window border AppKit doesn't return to the emulator's
+ * event loop, but SDL reports every new size to event watches at once. Draw the
+ * last frame again in the new size, so that the picture follows the mouse. */
+static int sdl_canvas_is_visible(struct video_canvas_s *canvas);
+
+static int cocoa_resize_watch(void *userdata, SDL_Event *event)
+{
+    static int last_w = 0, last_h = 0;
+    int i;
+
+    if (!cocoa_live_resize || event->type != SDL_WINDOWEVENT
+        || (event->window.event != SDL_WINDOWEVENT_SIZE_CHANGED
+            && event->window.event != SDL_WINDOWEVENT_EXPOSED)) {
+        return 1;
+    }
+
+    for (i = 0; i < sdl_num_screens; i++) {
+        video_canvas_t *canvas = sdl_canvaslist[i];
+        SDL_RendererFlip flip = SDL_FLIP_NONE;
+        SDL_Rect dst;
+        int w, h;
+
+        if (canvas == NULL || canvas->container == NULL || canvas->previous_frame_texture == NULL
+            || !sdl_canvas_is_visible(canvas)
+            || SDL_GetWindowID(canvas->container->window) != event->window.windowID) {
+            continue;
+        }
+        SDL_GetRendererOutputSize(canvas->container->renderer, &w, &h);
+        if (event->window.event == SDL_WINDOWEVENT_EXPOSED && w == last_w && h == last_h) {
+            continue;
+        }
+        last_w = w;
+        last_h = h;
+
+        SDL_RenderSetViewport(canvas->container->renderer, NULL);
+        cocoa_calc_rect(canvas, &dst);
+        if (canvas->videoconfig->flipx) {
+            flip |= SDL_FLIP_HORIZONTAL;
+        }
+        if (canvas->videoconfig->flipy) {
+            flip |= SDL_FLIP_VERTICAL;
+        }
+        SDL_RenderClear(canvas->container->renderer);
+        SDL_SetTextureBlendMode(canvas->previous_frame_texture, SDL_BLENDMODE_NONE);
+        SDL_RenderCopyEx(canvas->container->renderer, canvas->previous_frame_texture, NULL, &dst,
+                         canvas->videoconfig->rotate ? 90.0 : 0.0, NULL, flip);
+        SDL_RenderPresent(canvas->container->renderer);
+    }
+    return 1;
+}
+
+#define BAR_HEIGHT(window) cocoa_bar_height(window)
+#define GET_LOGICAL_SIZE(i, renderer, w, h) \
+    do { *(w) = cocoa_logical_w[i]; *(h) = cocoa_logical_h[i]; } while (0)
+#else
+#define BAR_HEIGHT(window) 0
+#define GET_LOGICAL_SIZE(i, renderer, w, h) SDL_RenderGetLogicalSize(renderer, w, h)
+#endif
+
 /** \brief  Given a canvas, generate a set of SDL_WindowFlags
  *
  * \return  A set of SDL_WindowFlags appropriate to the window resources.
@@ -653,6 +797,16 @@ static video_container_t* sdl_container_create(int canvas_idx)
 
     window_width = width;
     window_height = height;
+#ifdef VICE_COCOA_UI
+    /* start with a comfortable size on today's displays */
+    if (window_width < 500) {
+        window_width *= 2;
+        window_height *= 2;
+    }
+    window_height += cocoa_bar_height(NULL);
+    container->bar_height = cocoa_bar_height(NULL);
+    flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+#endif
 
     DBG(("sdl_container_create calculated width:%u height:%u", window_width, window_height));
 
@@ -751,6 +905,11 @@ static video_container_t* sdl_container_create(int canvas_idx)
         sdl_container_destroy(container);
         return NULL;
     }
+#ifdef VICE_COCOA_UI
+    /* must come after the watch of the renderer itself */
+    SDL_DelEventWatch(cocoa_resize_watch, NULL);
+    SDL_AddEventWatch(cocoa_resize_watch, NULL);
+#endif
 
     SDL_GetRendererInfo(container->renderer, &info);
     log_message(sdlvideo_log, "SDL2 backend driver selected: %s", info.name);
@@ -811,6 +970,12 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
     uint8_t *backup;
     SDL_RendererFlip flip = 0;
     double angle = 0;
+#ifdef VICE_COCOA_UI
+    SDL_Rect dst;
+#define CANVAS_DST &dst
+#else
+#define CANVAS_DST NULL
+#endif
 
     /* If the canvas isn't initialized, skip this */
     if ((canvas == NULL) || (canvas->screen == NULL)) {
@@ -820,6 +985,10 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
     if (sdl_canvas_is_visible(canvas) == 0) {
         return;
     }
+
+#ifdef VICE_COCOA_UI
+    cocoa_update_bar(canvas->container);
+#endif
 
     if (sdl_vsid_state & SDL_VSID_ACTIVE) {
         sdl_vsid_draw();
@@ -879,6 +1048,9 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
 
     /* Render. */
     SDL_RenderClear(canvas->container->renderer);
+#ifdef VICE_COCOA_UI
+    cocoa_calc_rect(canvas, &dst);
+#endif
 
     if (canvas->videoconfig->flipx) {
         flip |= SDL_FLIP_HORIZONTAL;
@@ -896,12 +1068,13 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
          * render of the menu shows the emu screen behind it!
          */
         SDL_SetTextureBlendMode(canvas->previous_frame_texture, SDL_BLENDMODE_NONE);
-        SDL_RenderCopyEx(canvas->container->renderer, canvas->previous_frame_texture, NULL, NULL, angle, NULL, flip);
+        SDL_RenderCopyEx(canvas->container->renderer, canvas->previous_frame_texture, NULL, CANVAS_DST, angle, NULL, flip);
         SDL_SetTextureBlendMode(canvas->texture, SDL_BLENDMODE_BLEND);
     } else {
         SDL_SetTextureBlendMode(canvas->texture, SDL_BLENDMODE_NONE);
     }
 
+#ifndef VICE_COCOA_UI   /* cocoa_calc_rect() takes care of rotation */
     if (canvas->videoconfig->rotate) {
         /* FIXME: when the output is rotated 90degrees, the texture must be scaled accordingly.
                   somehow this doesnt work without doing fancy magic like this... */
@@ -926,8 +1099,10 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
 
         DBG(("video_canvas_refresh angle:%f scale:%f", angle, scale));
         SDL_RenderCopyEx(canvas->container->renderer, canvas->texture, NULL, &rect, angle, NULL, flip);
-    } else {
-        SDL_RenderCopyEx(canvas->container->renderer, canvas->texture, NULL, NULL, angle, NULL, flip);
+    } else
+#endif
+    {
+        SDL_RenderCopyEx(canvas->container->renderer, canvas->texture, NULL, CANVAS_DST, angle, NULL, flip);
     }
 
     SDL_RenderPresent(canvas->container->renderer);
@@ -1026,7 +1201,12 @@ static void sdl_correct_logical_size(void)
                 corrected_height = canvas->height;
             }
             DBG(("sdl_correct_logical_size w:%d h:%d", corrected_width, corrected_height));
+#ifdef VICE_COCOA_UI
+            cocoa_logical_w[i] = corrected_width;
+            cocoa_logical_h[i] = corrected_height;
+#else
             SDL_RenderSetLogicalSize(container->renderer, corrected_width, corrected_height);
+#endif
         }
     }
 }
@@ -1039,14 +1219,14 @@ static void sdl_correct_logical_and_minimum_size(void)
 
         if (container && container->window && container->renderer && canvas->texture) {
             if (canvas->videoconfig->aspect_mode == VIDEO_ASPECT_MODE_NONE) {
-                SDL_SetWindowMinimumSize(container->window, canvas->width, canvas->height);
+                SDL_SetWindowMinimumSize(container->window, canvas->width, canvas->height + BAR_HEIGHT(container->window));
                 sdl_correct_logical_size();
             } else {
                 int width, height;
                 sdl_correct_logical_size();
-                SDL_RenderGetLogicalSize(container->renderer, &width, &height);
+                GET_LOGICAL_SIZE(i, container->renderer, &width, &height);
                 DBG(("sdl_correct_logical_and_minimum_size w:%d h:%d", width, height));
-                SDL_SetWindowMinimumSize(container->window, width, height);
+                SDL_SetWindowMinimumSize(container->window, width, height + BAR_HEIGHT(container->window));
             }
         }
     }
@@ -1158,8 +1338,8 @@ void sdl_video_restore_size(void)
         int w, h;
 
         if (container->renderer) {
-            SDL_RenderGetLogicalSize(container->renderer, &w, &h);
-            SDL_SetWindowSize(container->window, w, h);
+            GET_LOGICAL_SIZE(i, container->renderer, &w, &h);
+            SDL_SetWindowSize(container->window, w, h + BAR_HEIGHT(container->window));
         }
     }
 }
@@ -1425,6 +1605,34 @@ int sdl_ui_get_mouse_state(int *px, int *py, unsigned int *pbuttons)
     }
 
     buttons = SDL_GetMouseState(&x, &y);
+#ifdef VICE_COCOA_UI
+    {
+        SDL_Rect dst;
+        int ow, oh, ww, wh;
+
+        cocoa_calc_rect(sdl_active_canvas, &dst);
+        SDL_GetRendererOutputSize(renderer, &ow, &oh);
+        SDL_GetWindowSize(window, &ww, &wh);
+        if (ww <= 0 || dst.w <= 0 || dst.h <= 0) {
+            return 0;
+        }
+        x = (int)((double)last_mouse_x * ow / ww) - dst.x;
+        y = (int)((double)last_mouse_y * ow / ww) - dst.y;
+        if (x < 0 || x >= dst.w || y < 0 || y >= dst.h) {
+            return 0;
+        }
+        if (px) {
+            *px = (int)((double)x * sdl_active_canvas->width / dst.w / sdl_active_canvas->videoconfig->scalex);
+        }
+        if (py) {
+            *py = (int)((double)y * sdl_active_canvas->height / dst.h / sdl_active_canvas->videoconfig->scaley);
+        }
+        if (pbuttons) {
+            *pbuttons = buttons;
+        }
+        return 1;
+    }
+#endif
     SDL_RenderGetLogicalSize(renderer, &w, &h);
     x = last_mouse_x;
     y = last_mouse_y;

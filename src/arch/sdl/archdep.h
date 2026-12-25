@@ -61,7 +61,11 @@
 
 /** \brief  Factory value of the CHIPShowStatusbar resource
  */
+#ifdef VICE_COCOA_UI
+#define ARCHDEP_SHOW_STATUSBAR_FACTORY  1
+#else
 #define ARCHDEP_SHOW_STATUSBAR_FACTORY  0
+#endif
 
 /* FIXME: Ugly hack for preventing SDL crash using -help */
 extern int sdl_help_shutdown;

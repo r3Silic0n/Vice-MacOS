@@ -77,7 +77,7 @@
     media-record            <Shift><Command>r
     media-stop              <Shift><Command>s
     monitor-open            <Command>Escape
-    machine-reset-cpu       <Command>F9
+    machine-reset-cpu       <Command>r
     machine-power-cycle     <Command>F12
     quit                    <Command>q
 

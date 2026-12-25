@@ -39,6 +39,10 @@
 #include "ui.h"
 #include "uiactions.h"
 #include "uimenu.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 #include "util.h"
 #include "version.h"
 #include "vicefeatures.h"
@@ -210,6 +214,12 @@ static unsigned int scroll_up(const char *text, int offset, int amount)
 
 #define CHARCODE_KROUZEK_A_LOWER        ((char)0xe5)
 
+#ifdef VICE_COCOA_UI
+static void show_text(const char *text)
+{
+    co_show_text("VICE Help", text);
+}
+#else
 static void show_text(const char *text)
 {
     int first_line = 0;
@@ -366,6 +376,7 @@ static void show_text(const char *text)
     }
     lib_free(string);
 }
+#endif
 
 static UI_MENU_CALLBACK(about_callback)
 {
@@ -374,6 +385,21 @@ static UI_MENU_CALLBACK(about_callback)
     int j;
     char *tmp;
 
+#ifdef VICE_COCOA_UI
+    if (activated) {
+        char *credits = lib_strdup("Versatile Commodore Emulator\n\nThe VICE Team\n");
+
+        for (j = 0; core_team[j].name; j++) {
+            tmp = util_concat(credits, "(C) ", core_team[j].years, " ", core_team[j].name, "\n", NULL);
+            lib_free(credits);
+            credits = tmp;
+        }
+        co_about(credits);
+        lib_free(credits);
+        ui_action_finish(ACTION_HELP_ABOUT);
+        return NULL;
+    }
+#endif
     if (activated) {
         sdl_ui_clear();
         i = 0;

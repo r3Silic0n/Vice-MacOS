@@ -28,7 +28,8 @@
 !else
     smart-attach            <Command>a
     monitor-open            <Command>Escape
-    machine-reset-cpu       <Command>F9
+    # Command-F9 works as well in the Aqua version
+    machine-reset-cpu       <Command>r
     machine-power-cycle     <Command>F12
     quit                    <Command>q
 !endif
@@ -71,8 +72,9 @@
         edit-copy   <Alt>Delete
         edit-paste  <Alt>Insert
     !else
-        edit-copy   <Alt>Delete
-        edit-paste  <Alt>Insert
+        # Mac keyboards have no Insert key
+        edit-copy   <Option><Command>c
+        edit-paste  <Command>v
     !endif
 !endif
 
@@ -88,7 +90,7 @@
     !endif
 !else
     fullscreen-toggle               <Command>d
-    restore-display                 <Command>r
+    restore-display                 <Option><Command>r
     !if GTK3
         fullscreen-decorations-toggle   <Command>b
     !endif

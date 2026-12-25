@@ -64,6 +64,10 @@
 #include "vsync.h"
 
 #include "uimenu.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 #ifdef DBGSDLMENU
 #define DBG(x) log_printf x
@@ -488,6 +492,17 @@ static const char *get_itemdata_for_action(ui_menu_entry_t *item)
     }
     return itemdata;
 }
+
+#ifdef VICE_COCOA_UI
+/* text shown next to a menu item, see sdl_ui_display_item() */
+const char *sdl_ui_menu_item_text(ui_menu_entry_t *item)
+{
+    if (item->callback != NULL) {
+        return item->callback(0, item->data);
+    }
+    return get_itemdata_for_action(item);
+}
+#endif
 
 static int sdl_ui_display_item(ui_menu_entry_t *item, int y_pos, int value_offset, int iscursor)
 {
@@ -970,7 +985,12 @@ static void sdl_ui_trap(uint16_t addr, void *data)
 
     sdl_ui_activate_pre_action();
 
+#ifdef VICE_COCOA_UI
+    /* native dialogs leave the emulated screen visible */
+    if (machine_class != VICE_MACHINE_VSID && data == NULL) {
+#else
     if (machine_class != VICE_MACHINE_VSID) {
+#endif
         memset(sdl_active_canvas->draw_buffer->draw_buffer, 0, width * height);
     }
 
@@ -1004,6 +1024,10 @@ static void sdl_ui_trap(uint16_t addr, void *data)
     sdl_ui_destroy_draw_buffer_backup();
 
     sdljoy_clear_presses();
+#ifdef VICE_COCOA_UI
+    cu_flush_keys();
+    co_state_changed();
+#endif
 
     DBG(("sdl_ui_trap end"));
 }
@@ -1263,6 +1287,7 @@ static int sdl_ui_readline_input(SDLKey *key, SDLMod *mod, Uint16 *c_uni)
  * - if resource is not NULL, update the respective resource in realtime for preview. however when leaving this
  *   function the original value will always get restored.
  */
+#ifndef VICE_COCOA_UI
 static int sdl_ui_slider(const char* title, const int cur, const int min, const int max, int pos_x, int pos_y, const char *resource)
 {
     int i = 0, done = 0, loop = 0, screen_dirty = 1, step = 1, xsize = menu_draw.max_text_x, oldvalue = 0;
@@ -1403,6 +1428,7 @@ static int sdl_ui_slider(const char* title, const int cur, const int min, const 
     }
     return i;
 }
+#endif /* VICE_COCOA_UI */
 
 
 /* ------------------------------------------------------------------ */
@@ -1644,6 +1670,35 @@ void sdl_ui_invert_char(int pos_x, int pos_y)
     }
 }
 
+#ifdef VICE_COCOA_UI
+/* activate an entry picked in the native menu bar or settings window */
+void sdl_ui_menu_activate_native(ui_menu_entry_t *item)
+{
+    switch (item->type) {
+        case MENU_ENTRY_OTHER:
+        case MENU_ENTRY_OTHER_TOGGLE:
+        case MENU_ENTRY_RESOURCE_TOGGLE:
+        case MENU_ENTRY_RESOURCE_RADIO:
+            sdl_ui_menu_item_activate(item);
+            break;
+        case MENU_ENTRY_TEXT:
+        case MENU_ENTRY_SUBMENU:
+        case MENU_ENTRY_DYNAMIC_SUBMENU:
+            break;
+        default:
+            if (item->status != MENU_STATUS_ACTIVE) {
+                break;
+            }
+            sdl_pause_state = ui_pause_active();
+            if (sdl_pause_state) {
+                ui_pause_disable();
+            }
+            interrupt_maincpu_trigger_trap(sdl_ui_trap, (void *)item);
+            break;
+    }
+}
+#endif
+
 void sdl_ui_activate(void)
 {
     sdl_pause_state = ui_pause_active();
@@ -1865,20 +1920,28 @@ char* sdl_ui_readline(const char* previous, int pos_x, int pos_y)
 
 char* sdl_ui_text_input_dialog(const char* title, const char* previous)
 {
+#ifdef VICE_COCOA_UI
+    return cocoa_text_dialog(title, previous);
+#else
     int i;
 
     sdl_ui_clear();
     i = sdl_ui_display_title(title) / menu_draw.max_text_x;
     return sdl_ui_readline(previous, 0, i + MENU_FIRST_Y);
+#endif
 }
 
 int sdl_ui_slider_input_dialog(const char* title, const int cur, const int min, const int max)
 {
+#ifdef VICE_COCOA_UI
+    return cocoa_slider_dialog(title, cur, min, max, NULL);
+#else
     int i;
 
     sdl_ui_clear();
     i = sdl_ui_display_title(title) / menu_draw.max_text_x;
     return sdl_ui_slider(title, cur, min, max, 0, i + MENU_FIRST_Y, NULL);
+#endif
 }
 
 ui_menu_entry_t *sdl_ui_get_main_menu(void)
@@ -1922,7 +1985,9 @@ const char *sdl_ui_menu_video_slider_helper(int activated, ui_callback_data_t pa
 {
     static char buf[20];
     int previous = min, new_value;
+#ifndef VICE_COCOA_UI
     int i, x, y;
+#endif
 
     if (resources_get_int(resource_name, &previous)) {
         return sdl_menu_text_unknown;
@@ -1930,6 +1995,10 @@ const char *sdl_ui_menu_video_slider_helper(int activated, ui_callback_data_t pa
     sprintf(buf, "%i", previous);
 
     if (activated) {
+#ifdef VICE_COCOA_UI
+        /* the emulated screen stays visible and is updated in realtime */
+        new_value = cocoa_slider_dialog((const char *)param, previous, min, max, resource_name);
+#else
         sdl_ui_clear();
 
         /* print 16x16 colors at the bottom, works for all emus */
@@ -1945,6 +2014,7 @@ const char *sdl_ui_menu_video_slider_helper(int activated, ui_callback_data_t pa
 
         i = sdl_ui_display_title((const char *)param) / menu_draw.max_text_x;
         new_value = sdl_ui_slider((const char *)param, previous, min, max, 0, i + MENU_FIRST_Y, resource_name);
+#endif
 
         if (new_value != previous) {
             resources_set_int(resource_name, new_value);

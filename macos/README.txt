@@ -1,0 +1,61 @@
+VICE 3.11 - native macOS (Aqua) version for Apple Silicon
+r3Silic0n, 2026-12-25
+
+Requires macOS 11 or later on an Apple Silicon Mac. Nothing else has to be
+installed: SDL2 and libpng are built in, each application carries its own ROMs.
+
+  x64sc    Commodore 64          xplus4   Plus/4, C16
+  x128     Commodore 128         xpet     PET
+  xvic     VIC-20                xcbm2    CBM-II 6x0/7x0
+  xscpu64  C64 with SuperCPU     xcbm5x0  CBM-II 5x0
+  x64dtv   C64 DTV               vsid     SID player
+  tools/   c1541, petcat and cartconv for the Terminal
+
+FIRST START
+The applications are not notarized by Apple. Unzip, then in Terminal:
+  xattr -cr <path of the VICE folder>
+Then move the applications wherever you like, e.g. to /Applications.
+
+WHAT IS NATIVE
+- Menu bar with every function of the emulators
+- Settings window (Command-comma), all pages of the machine in a list
+- File panels; "Autostart image" lists the directory of disk and tape images and
+  can start any program from them. Every panel remembers its last folder.
+- Disk and tape panels like in the GTK3 version: files, the contents of the
+  selected image next to them, Attach / Load and Autostart buttons, filter
+- Screenshots: File > Screenshot to Desktop (Option-Command-S), or
+  File > Save PNG screenshot to choose the name; more formats under
+  File > Save media file > Create screenshot
+- Status bar: speed, tape, drives. Click on them for their menus.
+- Monitor in its own window with command history (up/down) and buttons
+- Message, text, slider and snapshot slot dialogs, help texts, About window
+Files can be dropped on the window or on the application icon.
+F10 still opens the classic in-screen menu, which is handy in fullscreen.
+
+CHANGES
+2026-12-25  Images and folders can be dragged from the Finder to the disk and tape
+            panels.
+2026-12-25  Drive settings are in the Settings menu, between machine and sound.
+2026-12-25  Fixed: the Option-Command shortcuts did not work from the keyboard.
+2026-12-25  Disk panel like the tape panel. Command-R resets the machine (Command-F9
+            still works), Option-Command-R fits the window to the picture.
+2026-12-25  Drive menu in the menu bar. The picture follows while the window is being
+            resized. Status bar: true drive emulation can be switched in the menu
+            of the drives, which also opens the settings of the drive.
+2026-12-25  Fixed: the tape panel did not show the contents of the tape.
+2026-12-25  New tape panel. Screenshot entries at the top of the File menu, quick
+            screenshots go to the Desktop. The status bar now shows the tape.
+2026-12-24  First version.
+
+NOT BUILT IN
+MP3/FLAC/Ogg recording, MP3@64 decoding, ethernet and USBSID-Pico.
+
+SETTINGS
+Stored in ~/.config/vice/sdl-vicerc, shared with the official SDL2 version.
+
+SOURCE
+VICE is free software under the GNU GPL version 2 or later (COPYING.txt).
+Based on the 3.11 release, revision 46552 (https://vice-emu.sourceforge.io).
+The source of this version: https://github.com/r3tr0hun/Vice-MacOS
+vice-3.11-aqua.patch contains all changes to VICE. Build with
+  ./autogen.sh && ./configure --enable-sdl2ui --enable-cocoaui && make

@@ -52,6 +52,10 @@
 #include "monitor.h"
 #include "ui.h"
 #include "vsync.h"
+#ifdef VICE_COCOA_UI
+#include "archdep.h"
+#include "arch/sdl/cocoa_bridge.h"
+#endif
 
 /* #define DEBUG_SCREENSHOT */
 
@@ -487,9 +491,24 @@ static void screenshot_auto_screenshot_vsync_callback(void *param)
     }
 
     filename = screenshot_create_quickscreenshot_filename(format);
+#ifdef VICE_COCOA_UI
+    /* the current directory of an application is "/", use the desktop */
+    if (filename != NULL) {
+        char *path = util_join_paths(archdep_home_path(), "Desktop", filename, NULL);
+
+        lib_free(filename);
+        filename = path;
+    }
+#endif
     if (filename == NULL || screenshot_save(format, filename, canvas) < 0) {
         log_error(LOG_DEFAULT, "Failed to autosave screenshot.");
+#ifdef VICE_COCOA_UI
+        co_sb_note("The screenshot could not be saved");
+#endif
     } else {
+#ifdef VICE_COCOA_UI
+        co_sb_note("Screenshot saved to the Desktop");
+#endif
         log_message(LOG_DEFAULT, "Autosaved %s screenshot to %s", format, filename);
     }
     lib_free(filename);

@@ -87,6 +87,10 @@
 #include "actions-snapshot.h"
 #include "actions-speed.h"
 #include "actions-tape.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 #ifndef SDL_DISABLE
 #define SDL_DISABLE SDL_IGNORE
@@ -263,6 +267,20 @@ void ui_dispatch_events(void)
         joystick_device_t *joydev = NULL;
         joystick_button_t *button = NULL;
 
+#ifdef VICE_COCOA_UI
+        if (e.type == SDL_KEYDOWN) {
+            /* typed into a native window (settings, help text) */
+            if (e.key.windowID == 0) {
+                continue;
+            }
+            /* handled by the application menu */
+            if ((e.key.keysym.mod & KMOD_GUI)
+                && (e.key.keysym.sym == SDLK_q || e.key.keysym.sym == SDLK_COMMA)) {
+                continue;
+            }
+        }
+#endif
+
         switch (e.type) {
             case SDL_KEYDOWN:
                 ui_display_kbd_status(&e);
@@ -311,6 +329,9 @@ void ui_dispatch_events(void)
                 break;
         }
     }
+#ifdef VICE_COCOA_UI
+    cocoa_run_pending();
+#endif
 }
 
 ui_menu_action_t ui_dispatch_events_for_menu_action(void)
@@ -868,6 +889,9 @@ int ui_init_finalize(void)
         }
 #endif
         sdl_ui_ready = 1;
+#ifdef VICE_COCOA_UI
+        co_ui_ready();
+#endif
     }
     return 0;
 }
@@ -875,6 +899,9 @@ int ui_init_finalize(void)
 void ui_shutdown(void)
 {
     DBG(("%s", __func__));
+#ifdef VICE_COCOA_UI
+    co_shutdown();
+#endif
 #ifdef USE_SDL2UI
     if (arrow_cursor) {
         SDL_FreeCursor(arrow_cursor);

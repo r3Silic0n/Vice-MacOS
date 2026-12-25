@@ -63,7 +63,9 @@ static UI_MENU_CALLBACK(monitor_callback)
 #endif
 
 #ifdef ALLOW_NATIVE_MONITOR
+#ifndef VICE_COCOA_UI   /* always uses its own window */
 UI_MENU_DEFINE_TOGGLE(NativeMonitor)
+#endif
 UI_MENU_DEFINE_TOGGLE(RefreshOnBreak)
 #endif
 
@@ -88,10 +90,12 @@ const ui_menu_entry_t monitor_menu[] = {
         .activated = MENU_EXIT_UI_STRING
     },
 #ifdef ALLOW_NATIVE_MONITOR
+#ifndef VICE_COCOA_UI
     {   .string   = "Native monitor",
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_NativeMonitor_callback,
     },
+#endif
     {   .string   = "Refresh display after command",
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_RefreshOnBreak_callback

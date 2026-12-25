@@ -1,0 +1,766 @@
+/*
+ * cocoa_mediapanel.m - Disk and tape image panels, modelled on those of the GTK3 UI
+ *
+ * Part of the r3Silic0n Aqua front-end for VICE.
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ */
+
+#import "cocoa_private.h"
+
+/* Like gtk3/uitapeattach.c and uidiskattach.c this shows the files, the contents of the selected
+ * image next to them, and has separate buttons for attaching/loading and for
+ * autostarting. NSOpenPanel can do neither, hence a window of our own. */
+
+@interface CUFileEntry : NSObject
+@property (copy) NSString *path;
+@property (copy) NSString *name;
+@property (strong) NSDate *date;
+@property (assign) unsigned long long size;
+@property (assign) BOOL isDir;
+@end
+
+@implementation CUFileEntry
+@end
+
+/* Places, files and contents side by side. The frames are always calculated from
+ * scratch: NSSplitView may squeeze a column to nothing before the window is shown,
+ * and autoresizing can't recover the views in it from that. */
+@interface CUColumnsView : NSView
+@property (strong) NSView *places;
+@property (strong) NSView *files;
+@property (strong) NSView *name;
+@property (strong) NSView *contents;
+- (void)arrange;
+@end
+
+@implementation CUColumnsView
+
+- (void)arrange
+{
+    const CGFloat placesWidth = 150, gap = 8, nameHeight = 22;
+    CGFloat width = NSWidth([self bounds]), height = NSHeight([self bounds]);
+    CGFloat contentsWidth = floor(MAX(360, MIN(520, width * 0.40)));
+    CGFloat contentsX = width - contentsWidth;
+    CGFloat filesX = placesWidth + gap;
+
+    if (width < 600 || height < 100) {
+        return;
+    }
+    [[self places] setFrame:NSMakeRect(0, 0, placesWidth, height)];
+    [[self files] setFrame:NSMakeRect(filesX, 0, contentsX - gap - filesX, height)];
+    [[self name] setFrame:NSMakeRect(contentsX, height - nameHeight + 2, contentsWidth, 18)];
+    [[self contents] setFrame:NSMakeRect(contentsX, 0, contentsWidth, height - nameHeight)];
+}
+
+- (void)resizeSubviewsWithOldSize:(NSSize)size
+{
+    [self arrange];
+}
+
+- (void)setFrameSize:(NSSize)size
+{
+    [super setFrameSize:size];
+    [self arrange];
+}
+
+@end
+
+/* Background of the window, accepts files and folders dragged from the Finder */
+@interface CUDropView : NSView
+{
+    BOOL highlighted;
+}
+@property (assign) id target;           /* gets openDroppedPath: */
+@end
+
+@implementation CUDropView
+
+- (id)initWithFrame:(NSRect)rect
+{
+    if ((self = [super initWithFrame:rect]) != nil) {
+        [self registerForDraggedTypes:[NSArray arrayWithObject:NSPasteboardTypeFileURL]];
+    }
+    return self;
+}
+
+- (NSString *)pathFrom:(id<NSDraggingInfo>)info
+{
+    NSDictionary *options = [NSDictionary dictionaryWithObject:[NSNumber numberWithBool:YES]
+                                                        forKey:NSPasteboardURLReadingFileURLsOnlyKey];
+    NSArray *urls = [[info draggingPasteboard] readObjectsForClasses:[NSArray arrayWithObject:[NSURL class]]
+                                                             options:options];
+
+    return [urls count] > 0 ? [[[urls objectAtIndex:0] filePathURL] path] : nil;
+}
+
+- (void)setHighlighted:(BOOL)on
+{
+    highlighted = on;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)drawRect:(NSRect)dirty
+{
+    [super drawRect:dirty];
+    if (highlighted) {
+        [[NSColor selectedControlColor] set];
+        NSFrameRectWithWidth([self bounds], 4);
+    }
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info
+{
+    if ([self pathFrom:info] == nil) {
+        return NSDragOperationNone;
+    }
+    [self setHighlighted:YES];
+    return NSDragOperationCopy;
+}
+
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info
+{
+    return highlighted ? NSDragOperationCopy : NSDragOperationNone;
+}
+
+- (void)draggingExited:(id<NSDraggingInfo>)info
+{
+    [self setHighlighted:NO];
+}
+
+- (void)draggingEnded:(id<NSDraggingInfo>)info
+{
+    [self setHighlighted:NO];
+}
+
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info
+{
+    NSString *path = [self pathFrom:info];
+
+    [self setHighlighted:NO];
+    if (path == nil) {
+        return NO;
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+    [NSApp sendAction:@selector(openDroppedPath:) to:[self target] from:path];
+    return YES;
+}
+
+@end
+
+@interface CUMediaPanel : NSObject <NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
+{
+    CUWindow *window;
+    NSTableView *places;
+    NSTableView *files;
+    NSPopUpButton *path;
+    NSPopUpButton *filter;
+    NSButton *hidden;
+    NSButton *attachButton;
+    NSButton *autostartButton;
+    NSTextField *nameLabel;
+    CUImageBrowser *browser;
+    CUColumnsView *columnsView;
+    NSArray *placeList;         /* CUFileEntry */
+    NSArray *entries;           /* CUFileEntry */
+    NSString *directory;
+    NSArray *extensions;
+    NSString *sortKey;
+    BOOL sortAscending;
+    BOOL wantAutostart;
+    NSString *lastKey;          /* user default with the last image */
+}
+- (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description;
+- (char *)runWithTitle:(NSString *)title index:(int *)index autostart:(int *)autostart;
+@end
+
+@implementation CUMediaPanel
+
+static NSScrollView *scrollFor(NSView *view, NSRect rect)
+{
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:rect];
+
+    [scroll setHasVerticalScroller:YES];
+    [scroll setBorderType:NSBezelBorder];
+    [scroll setDocumentView:view];
+    return scroll;
+}
+
+- (NSButton *)button:(NSString *)title action:(SEL)action x:(CGFloat)x width:(CGFloat)width to:(NSView *)view
+{
+    NSButton *button = [[NSButton alloc] initWithFrame:NSMakeRect(x, 10, width, 30)];
+
+    [button setTitle:title];
+    [button setBezelStyle:NSBezelStyleRounded];
+    [button setTarget:self];
+    [button setAction:action];
+    [button setAutoresizingMask:NSViewMinXMargin | NSViewMaxYMargin];
+    [view addSubview:button];
+    return button;
+}
+
+- (NSTableColumn *)column:(NSString *)identifier title:(NSString *)title width:(CGFloat)width
+{
+    NSTableColumn *column = [[NSTableColumn alloc] initWithIdentifier:identifier];
+
+    [[column headerCell] setStringValue:title];
+    [column setWidth:width];
+    [column setEditable:NO];
+    return column;
+}
+
+- (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description
+{
+    if ((self = [super init]) != nil) {
+        NSRect rect = NSMakeRect(0, 0, 1040, 580);
+        CUDropView *view = [[CUDropView alloc] initWithFrame:rect];
+        CUColumnsView *columns = [[CUColumnsView alloc] initWithFrame:NSMakeRect(12, 84, 1016, 450)];
+        NSScrollView *placeScroll, *fileScroll;
+        NSFont *font = [NSFont systemFontOfSize:[NSFont systemFontSize]];
+
+        extensions = ext;
+        [view setTarget:self];
+        lastKey = [NSString stringWithFormat:@"Last%@Image", name];
+        sortKey = @"name";
+        sortAscending = YES;
+        entries = [NSArray array];
+
+        window = [[CUWindow alloc] initWithContentRect:rect
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable
+              backing:NSBackingStoreBuffered defer:NO];
+        [window setReleasedWhenClosed:NO];
+        [window setDelegate:self];
+        [window setMinSize:NSMakeSize(820, 400)];
+
+        path = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(12, 544, 1016, 26) pullsDown:NO];
+        [path setTarget:self];
+        [path setAction:@selector(pathUsed:)];
+        [path setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+        [view addSubview:path];
+
+        places = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 140, 440)];
+        [places addTableColumn:[self column:@"place" title:@"" width:136]];
+        [places setHeaderView:nil];
+        [places setRowHeight:22];
+        [places setDataSource:self];
+        [places setDelegate:self];
+        [places setTarget:self];
+        [places setAction:@selector(placeUsed:)];
+        placeScroll = scrollFor(places, NSMakeRect(0, 0, 150, 450));
+
+        files = [[NSTableView alloc] initWithFrame:NSMakeRect(0, 0, 440, 440)];
+        [files addTableColumn:[self column:@"name" title:@"Name" width:250]];
+        [files addTableColumn:[self column:@"size" title:@"Size" width:70]];
+        [files addTableColumn:[self column:@"date" title:@"Modified" width:105]];
+        [files setColumnAutoresizingStyle:NSTableViewFirstColumnOnlyAutoresizingStyle];
+        [files setUsesAlternatingRowBackgroundColors:YES];
+        CUPlainTable(files);
+        [files setRowHeight:20];
+        [files setDataSource:self];
+        [files setDelegate:self];
+        [files setTarget:self];
+        [files setDoubleAction:@selector(fileOpened:)];
+        fileScroll = scrollFor(files, NSMakeRect(0, 0, 440, 450));
+
+        nameLabel = CULabel(@"X", [NSFont boldSystemFontOfSize:[NSFont systemFontSize]]);
+        [nameLabel setFrame:NSMakeRect(6, 428, 398, 18)];
+        [nameLabel setStringValue:@""];
+        [nameLabel setAlignment:NSTextAlignmentCenter];
+        [[nameLabel cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
+        browser = [[CUImageBrowser alloc] initWithSize:NSMakeSize(410, 424) fontSize:12 note:nil];
+        [[browser table] setTarget:self];
+        [[browser table] setDoubleAction:@selector(programOpened:)];
+        [columns setPlaces:placeScroll];
+        [columns setFiles:fileScroll];
+        [columns setName:nameLabel];
+        [columns setContents:[browser view]];
+        [columns addSubview:placeScroll];
+        [columns addSubview:fileScroll];
+        [columns addSubview:nameLabel];
+        [columns addSubview:[browser view]];
+        [columns setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        [columns arrange];
+        columnsView = columns;
+        [view addSubview:columns];
+
+        hidden = [[NSButton alloc] initWithFrame:NSMakeRect(12, 52, 200, 22)];
+        [hidden setButtonType:NSButtonTypeSwitch];
+        [hidden setTitle:@"Show hidden files"];
+        [hidden setFont:font];
+        [hidden setTarget:self];
+        [hidden setAction:@selector(reload:)];
+        [hidden setAutoresizingMask:NSViewMaxXMargin | NSViewMaxYMargin];
+        [view addSubview:hidden];
+
+        filter = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(858, 50, 170, 26) pullsDown:NO];
+        [filter addItemWithTitle:description];
+        [filter addItemWithTitle:@"All files"];
+        [filter setTarget:self];
+        [filter setAction:@selector(reload:)];
+        [filter setAutoresizingMask:NSViewMinXMargin | NSViewMaxYMargin];
+        [view addSubview:filter];
+
+        [[self button:@"Close" action:@selector(cancelled:) x:686 width:100 to:view] setKeyEquivalent:@"\033"];
+        autostartButton = [self button:@"Autostart" action:@selector(autostartUsed:) x:788 width:110 to:view];
+        attachButton = [self button:@"Attach / Load" action:@selector(attachUsed:) x:900 width:130 to:view];
+        [attachButton setKeyEquivalent:@"\r"];
+        [attachButton setToolTip:@"Attach the image, or load the program selected in its contents"];
+        [autostartButton setToolTip:@"Attach the image and run the selected program, or the first one"];
+
+        [window setContentView:view];
+        if (![window setFrameUsingName:[NSString stringWithFormat:@"VICE%@Panel", name]]) {
+            [window center];
+        }
+        [window setFrameAutosaveName:[NSString stringWithFormat:@"VICE%@Panel", name]];
+    }
+    return self;
+}
+
+/* ---- directory ---- */
+
+static CUFileEntry *entryFor(NSString *path, NSString *name)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSDictionary *attr;
+    CUFileEntry *entry = [[CUFileEntry alloc] init];
+    BOOL isDir = NO;
+
+    if (![fm fileExistsAtPath:path isDirectory:&isDir]) {
+        return nil;
+    }
+    attr = [fm attributesOfItemAtPath:[path stringByResolvingSymlinksInPath] error:NULL];
+    [entry setPath:path];
+    [entry setName:name];
+    [entry setIsDir:isDir];
+    [entry setSize:[attr fileSize]];
+    [entry setDate:[attr fileModificationDate]];
+    return entry;
+}
+
+- (void)updatePlaces
+{
+    NSMutableArray *result = [NSMutableArray array];
+    NSString *home = NSHomeDirectory();
+    CUFileEntry *entry;
+
+    if ((entry = entryFor(home, @"Home")) != nil) {
+        [result addObject:entry];
+    }
+    for (NSString *name in [NSArray arrayWithObjects:@"Desktop", @"Documents", @"Downloads", nil]) {
+        if ((entry = entryFor([home stringByAppendingPathComponent:name], name)) != nil) {
+            [result addObject:entry];
+        }
+    }
+    for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:@"/Volumes" error:NULL]) {
+        if (![name hasPrefix:@"."]
+            && (entry = entryFor([@"/Volumes" stringByAppendingPathComponent:name], name)) != nil && [entry isDir]) {
+            [result addObject:entry];
+        }
+    }
+    placeList = result;
+    [places reloadData];
+}
+
+- (void)sort
+{
+    NSString *key = sortKey;
+    BOOL ascending = sortAscending;
+
+    entries = [entries sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
+        CUFileEntry *a = x, *b = y;
+        NSComparisonResult r = NSOrderedSame;
+
+        if ([a isDir] != [b isDir]) {
+            return [a isDir] ? NSOrderedAscending : NSOrderedDescending;
+        }
+        if ([key isEqualToString:@"size"]) {
+            r = [a size] < [b size] ? NSOrderedAscending : [a size] > [b size] ? NSOrderedDescending : NSOrderedSame;
+        } else if ([key isEqualToString:@"date"] && [a date] != nil && [b date] != nil) {
+            r = [[a date] compare:[b date]];
+        }
+        if (r == NSOrderedSame) {
+            r = [[a name] compare:[b name] options:NSCaseInsensitiveSearch | NSNumericSearch];
+        }
+        return ascending ? r : (NSComparisonResult)-r;
+    }];
+}
+
+- (CUFileEntry *)selected
+{
+    NSInteger row = [files selectedRow];
+
+    return row >= 0 && row < (NSInteger)[entries count] ? [entries objectAtIndex:(NSUInteger)row] : nil;
+}
+
+- (void)selectPath:(NSString *)wanted
+{
+    NSUInteger i;
+
+    [files deselectAll:nil];
+    for (i = 0; wanted != nil && i < [entries count]; i++) {
+        if ([[(CUFileEntry *)[entries objectAtIndex:i] path] isEqualToString:wanted]) {
+            [files selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
+            [files scrollRowToVisible:(NSInteger)i];
+            break;
+        }
+    }
+    [self selectionChanged];
+}
+
+- (void)showDirectory:(NSString *)dir select:(NSString *)wanted
+{
+    NSMutableArray *result = [NSMutableArray array];
+    NSError *error = nil;
+    NSArray *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:&error];
+    NSString *part;
+
+    for (NSString *name in names) {
+        CUFileEntry *entry;
+
+        if ([hidden state] != NSControlStateValueOn && [name hasPrefix:@"."]) {
+            continue;
+        }
+        entry = entryFor([dir stringByAppendingPathComponent:name], name);
+        if (entry == nil || (![entry isDir] && [filter indexOfSelectedItem] == 0
+                             && ![extensions containsObject:[[name pathExtension] lowercaseString]])) {
+            continue;
+        }
+        [result addObject:entry];
+    }
+    directory = [dir copy];
+    entries = result;
+    [self sort];
+
+    /* the folder and everything above it */
+    [path removeAllItems];
+    for (part = dir; [part length] > 0; part = [part stringByDeletingLastPathComponent]) {
+        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:part action:NULL keyEquivalent:@""];
+
+        [item setRepresentedObject:part];
+        [[path menu] addItem:item];
+        if ([part isEqualToString:@"/"]) {
+            break;
+        }
+    }
+    [path selectItemAtIndex:0];
+
+    [files deselectAll:nil];
+    [files reloadData];
+    [files scrollRowToVisible:0];
+    [self selectPath:wanted];
+    if (names == nil) {
+        [nameLabel setStringValue:error != nil ? [error localizedDescription] : @"This folder can't be read"];
+    }
+}
+
+/* show a dropped folder, or select a dropped image; the buttons then do the rest */
+- (void)openDroppedPath:(NSString *)dropped
+{
+    BOOL isDir = NO;
+    NSString *name = [dropped lastPathComponent];
+
+    if (![[NSFileManager defaultManager] fileExistsAtPath:dropped isDirectory:&isDir]) {
+        NSBeep();
+        return;
+    }
+    [places deselectAll:nil];
+    [[window contentView] setNeedsDisplay:YES];
+    if (isDir) {
+        [self showDirectory:dropped select:nil];
+        return;
+    }
+    if (![extensions containsObject:[[name pathExtension] lowercaseString]]) {
+        [filter selectItemAtIndex:1];
+    }
+    if ([name hasPrefix:@"."]) {
+        [hidden setState:NSControlStateValueOn];
+    }
+    [self showDirectory:[dropped stringByDeletingLastPathComponent] select:dropped];
+    if ([self selected] == nil) {
+        /* no permission to read the folder, but the file itself was handed to us */
+        CUFileEntry *entry = entryFor(dropped, name);
+
+        if (entry != nil) {
+            entries = [NSArray arrayWithObject:entry];
+            [files reloadData];
+            [self selectPath:dropped];
+        }
+    }
+    [window makeFirstResponder:files];
+}
+
+- (void)reload:(id)sender
+{
+    [self showDirectory:directory select:[[self selected] path]];
+}
+
+- (void)pathUsed:(id)sender
+{
+    [self showDirectory:[[path selectedItem] representedObject] select:nil];
+}
+
+- (void)placeUsed:(id)sender
+{
+    NSInteger row = [places selectedRow];
+
+    if (row >= 0 && row < (NSInteger)[placeList count]) {
+        [self showDirectory:[(CUFileEntry *)[placeList objectAtIndex:(NSUInteger)row] path] select:nil];
+    }
+}
+
+/* ---- tables ---- */
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)table
+{
+    return (NSInteger)[table == places ? placeList : entries count];
+}
+
+- (id)tableView:(NSTableView *)table objectValueForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    CUFileEntry *entry = [table == places ? placeList : entries objectAtIndex:(NSUInteger)row];
+
+    if ([[column identifier] isEqualToString:@"size"]) {
+        if ([entry isDir]) {
+            return @"\u2013";
+        }
+        if ([entry size] >= 1000000) {
+            return [NSString stringWithFormat:@"%.1f MB", [entry size] / 1000000.0];
+        }
+        return [NSString stringWithFormat:@"%.1f kB", [entry size] / 1000.0];
+    }
+    if ([[column identifier] isEqualToString:@"date"]) {
+        static NSDateFormatter *formatter = nil;
+
+        if (formatter == nil) {
+            formatter = [[NSDateFormatter alloc] init];
+            [formatter setDateStyle:NSDateFormatterMediumStyle];
+            [formatter setTimeStyle:NSDateFormatterNoStyle];
+        }
+        return [entry date] != nil ? [formatter stringFromDate:[entry date]] : @"";
+    }
+    return [entry name];
+}
+
+- (NSView *)tableView:(NSTableView *)table viewForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    CUFileEntry *entry = [table == places ? placeList : entries objectAtIndex:(NSUInteger)row];
+    BOOL icon = table == places || [[column identifier] isEqualToString:@"name"];
+    NSTableCellView *cell = [table makeViewWithIdentifier:[column identifier] owner:self];
+
+    if (cell == nil) {
+        NSTextField *label = CULabel(@"X", [NSFont systemFontOfSize:12]);
+        CGFloat x = icon ? 22 : 2;
+
+        cell = [[NSTableCellView alloc] initWithFrame:NSMakeRect(0, 0, 100, 20)];
+        [label setFrame:NSMakeRect(x, 2, 100 - x, 16)];
+        [label setAutoresizingMask:NSViewWidthSizable];
+        [[label cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
+        [cell addSubview:label];
+        [cell setTextField:label];
+        if (icon) {
+            NSImageView *image = [[NSImageView alloc] initWithFrame:NSMakeRect(2, 2, 16, 16)];
+
+            [cell addSubview:image];
+            [cell setImageView:image];
+        }
+        [cell setIdentifier:[column identifier]];
+    }
+    [[cell textField] setStringValue:[self tableView:table objectValueForTableColumn:column row:row]];
+    if (icon) {
+        [[cell imageView] setImage:[[NSWorkspace sharedWorkspace] iconForFile:[entry path]]];
+    }
+    return cell;
+}
+
+/* find a file by typing its name */
+- (NSString *)tableView:(NSTableView *)table typeSelectStringForTableColumn:(NSTableColumn *)column row:(NSInteger)row
+{
+    CUFileEntry *entry = [table == places ? placeList : entries objectAtIndex:(NSUInteger)row];
+
+    return table == places || [[column identifier] isEqualToString:@"name"] ? [entry name] : nil;
+}
+
+- (void)tableView:(NSTableView *)table didClickTableColumn:(NSTableColumn *)column
+{
+    NSString *wanted = [[self selected] path];
+
+    if (table != files) {
+        return;
+    }
+    if ([sortKey isEqualToString:[column identifier]]) {
+        sortAscending = !sortAscending;
+    } else {
+        sortKey = [column identifier];
+        sortAscending = YES;
+    }
+    [self sort];
+    [files reloadData];
+    [self selectPath:wanted];
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *)note
+{
+    if ([note object] == files) {
+        [self selectionChanged];
+    }
+}
+
+- (void)selectionChanged
+{
+    CUFileEntry *entry = [self selected];
+
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(preview) object:nil];
+    [attachButton setEnabled:entry != nil];
+    [autostartButton setEnabled:entry != nil && ![entry isDir]];
+    [nameLabel setStringValue:entry != nil ? [entry name] : @""];
+    /* decoding a tape takes a moment, don't do it while running through the list */
+    [self performSelector:@selector(preview) withObject:nil afterDelay:0.1
+                  inModes:[NSArray arrayWithObjects:NSModalPanelRunLoopMode, NSDefaultRunLoopMode, nil]];
+}
+
+- (void)preview
+{
+    CUFileEntry *entry = [self selected];
+
+    [browser showPath:entry != nil && ![entry isDir] ? [entry path] : nil];
+}
+
+/* ---- buttons ---- */
+
+- (void)finish:(BOOL)autostart
+{
+    CUFileEntry *entry = [self selected];
+
+    if (entry == nil) {
+        NSBeep();
+    } else if ([entry isDir]) {
+        [self showDirectory:[entry path] select:nil];
+    } else {
+        wantAutostart = autostart;
+        [NSApp stopModalWithCode:NSModalResponseOK];
+    }
+}
+
+- (void)attachUsed:(id)sender
+{
+    [self finish:NO];
+}
+
+- (void)autostartUsed:(id)sender
+{
+    [self finish:YES];
+}
+
+- (void)fileOpened:(id)sender
+{
+    if ([files clickedRow] >= 0) {
+        [self finish:NO];
+    }
+}
+
+/* double click on a program: run it */
+- (void)programOpened:(id)sender
+{
+    if ([browser selectedFile] > 0) {
+        [self finish:YES];
+    }
+}
+
+- (void)cancelled:(id)sender
+{
+    [NSApp stopModalWithCode:NSModalResponseCancel];
+}
+
+- (BOOL)windowShouldClose:(NSWindow *)sender
+{
+    [self cancelled:nil];
+    return NO;
+}
+
+- (char *)runWithTitle:(NSString *)title index:(int *)index autostart:(int *)autostart
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *last = [defaults stringForKey:lastKey];
+    NSString *dir = last != nil ? [last stringByDeletingLastPathComponent] : nil;
+    NSInteger response;
+    BOOL isDir = NO;
+    char *result = NULL;
+
+    cu_modal_begin();
+    [NSApp activateIgnoringOtherApps:YES];
+    [window setTitle:title];
+    [self updatePlaces];
+    if (dir == nil || ![[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir] || !isDir) {
+        dir = NSHomeDirectory();
+    }
+    [self showDirectory:dir select:last];
+    [columnsView arrange];
+    {
+        /* size and date keep their width, the name gets the rest */
+        CGFloat rest = [[files enclosingScrollView] contentSize].width - 3 * [files intercellSpacing].width - 8;
+
+        rest -= [[files tableColumnWithIdentifier:@"size"] width] + [[files tableColumnWithIdentifier:@"date"] width];
+        [[files tableColumnWithIdentifier:@"name"] setWidth:MAX(rest, 120)];
+    }
+    [window makeKeyAndOrderFront:nil];
+    [window makeFirstResponder:files];
+    response = [NSApp runModalForWindow:window];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+
+    if (response == NSModalResponseOK && [self selected] != nil) {
+        NSString *file = [[self selected] path];
+
+        [defaults setObject:file forKey:lastKey];
+        /* a program only counts if the list belongs to this file */
+        *index = [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
+        *autostart = wantAutostart ? 1 : 0;
+        result = strdup([file fileSystemRepresentation]);
+    }
+    [window orderOut:nil];
+    /* the image may be different the next time */
+    [browser showPath:nil];
+    cu_modal_end();
+    return result;
+}
+
+@end
+
+/* ------------------------------------------------------------------ */
+
+char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart)
+{
+    static CUMediaPanel *tapes = nil, *disks = nil;
+
+    @autoreleasepool {
+        CUMediaPanel *panel;
+
+        if (kind == CO_MEDIA_DISK) {
+            if (disks == nil) {
+                disks = [[CUMediaPanel alloc] initWithName:@"Disk"
+                    extensions:[NSArray arrayWithObjects:@"d64", @"d67", @"d71", @"d80", @"d81", @"d82",
+                                @"d1m", @"d2m", @"d4m", @"dhd", @"g64", @"g71", @"g41", @"p64", @"x64", nil]
+                   description:@"Disk images"];
+            }
+            panel = disks;
+        } else {
+            if (tapes == nil) {
+                tapes = [[CUMediaPanel alloc] initWithName:@"Tape"
+                    extensions:[NSArray arrayWithObjects:@"tap", @"t64", nil] description:@"Tape images"];
+            }
+            panel = tapes;
+        }
+        return [panel runWithTitle:CUString(title) index:image_index autostart:autostart];
+    }
+}

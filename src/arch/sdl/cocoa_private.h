@@ -1,0 +1,62 @@
+/*
+ * cocoa_private.h - Shared between the Objective-C sources of the native macOS UI
+ *
+ * Part of the r3Silic0n Aqua front-end for VICE.
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ */
+
+#ifndef VICE_COCOA_PRIVATE_H
+#define VICE_COCOA_PRIVATE_H
+
+#import <Cocoa/Cocoa.h>
+
+#include "cocoa_bridge.h"
+
+NSString *CUString(const char *text);           /* UTF-8, or Latin-1 if that fails */
+char     *CUCopy(NSString *string);             /* malloc()ed UTF-8 */
+NSFont   *CUCommodoreFont(CGFloat size);        /* C64 Pro Mono, or a system font */
+NSTextField *CULabel(NSString *text, NSFont *font);
+void      CUPlainTable(NSTableView *table);
+void      CUShowSettings(void);
+void      CUShowSettingsPage(NSString *parent, NSString *title);
+void      CURefreshSettings(void);
+
+/* Cut/copy/paste/select all without needing these entries in the menu bar */
+BOOL      CUEditKeyEquivalent(NSEvent *event);
+
+@interface CUWindow : NSWindow
+@end
+
+/* directory of a disk or tape image, in the colours of the emulated machine */
+@interface CUImageBrowser : NSObject <NSOpenSavePanelDelegate, NSTableViewDataSource, NSTableViewDelegate>
+{
+    CGFloat fontSize;
+    NSColor *ink;
+    NSColor *paper;
+}
+@property (strong) NSView *view;
+@property (strong) NSTableView *table;
+@property (strong) NSArray *lines;
+@property (copy) NSString *shownPath;
+- (id)initWithSize:(NSSize)size fontSize:(CGFloat)points note:(NSString *)note;
+- (void)showPath:(NSString *)path;
+- (int)selectedFile;                        /* 0: none */
+@end
+
+@interface CUTextField : NSTextField
+@end
+
+#endif

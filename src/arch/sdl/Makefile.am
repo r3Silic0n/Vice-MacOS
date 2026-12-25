@@ -46,6 +46,8 @@ AM_CXXFLAGS = @VICE_CXXFLAGS@
 
 AM_LDFLAGS = @VICE_LDFLAGS@
 
+AM_OBJCFLAGS = @VICE_OBJCFLAGS@ -fobjc-arc
+
 
 noinst_LIBRARIES = libarch.a libtoolarch.a
 
@@ -247,6 +249,20 @@ libarch_a_SOURCES = \
 	xplus4_ui.c \
 	xscpu64_ui.c \
 	xvic_ui.c
+
+if COCOA_UI
+libarch_a_SOURCES += \
+	cocoa_bridge.h \
+	cocoa_dialogs.m \
+	cocoa_glue.c \
+	cocoa_glue.h \
+	cocoa_mediapanel.m \
+	cocoa_monitor.m \
+	cocoa_private.h \
+	cocoa_settings.m \
+	cocoa_statusbar.m \
+	cocoa_ui.m
+endif
 
 libtoolarch_a_SOURCES = \
 	archdep.c

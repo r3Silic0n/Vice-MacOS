@@ -1,0 +1,134 @@
+/*
+ * cocoa_bridge.h - Interface between the SDL2 UI and the native macOS (AppKit) UI.
+ *
+ * Part of the r3Silic0n Aqua front-end for VICE.
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ * Only plain C types are used here, so that the AppKit sources never have to
+ * include VICE headers (and the other way round).
+ *
+ *   cu_*  implemented in C (cocoa_glue.c), called by the AppKit code
+ *   co_*  implemented in Objective-C (cocoa_*.m), called by VICE
+ */
+
+#ifndef VICE_COCOA_BRIDGE_H
+#define VICE_COCOA_BRIDGE_H
+
+/* ---- menu model ---------------------------------------------------- */
+
+enum {
+    CU_SEPARATOR = 0,
+    CU_HEADER,
+    CU_SUBMENU,
+    CU_TOGGLE,
+    CU_RADIO,
+    CU_ACTION,      /* plain command */
+    CU_VALUE        /* command that shows/edits a value */
+};
+
+/* modifiers for cu_item_t.keymod */
+#define CU_MOD_CMD   1
+#define CU_MOD_SHIFT 2
+#define CU_MOD_ALT   4
+#define CU_MOD_CTRL  8
+
+typedef struct cu_item_s {
+    char  title[200];
+    char  value[400];       /* current value, empty if none */
+    int   kind;
+    int   checked;
+    int   enabled;
+    void *submenu;          /* CU_SUBMENU: opaque menu handle */
+    int   choice;           /* CU_SUBMENU: a list to pick one value from */
+    int   dialog;           /* asks for something before acting */
+    int   keychar;          /* unicode/NSFunctionKey code, 0 if no hotkey */
+    int   keymod;
+} cu_item_t;
+
+void *cu_main_menu(void);
+int   cu_count(const void *menu);
+void  cu_get(void *menu, int idx, cu_item_t *out);
+/* Queue activation of a menu entry; run from the emulator's event loop.
+ * Returns 0 if it can't be accepted right now. */
+int   cu_request(void *menu, int idx, const char *title);
+
+enum {
+    CU_CMD_DRIVE_ATTACH = 1, CU_CMD_DRIVE_DETACH, CU_CMD_DRIVE_RESET,
+    CU_CMD_TAPE_ATTACH, CU_CMD_TAPE_DETACH, CU_CMD_TAPE_PLAY, CU_CMD_TAPE_STOP,
+    CU_CMD_TAPE_REWIND, CU_CMD_TAPE_FFWD, CU_CMD_TAPE_RECORD, CU_CMD_TAPE_RESETCNT,
+    CU_CMD_WARP, CU_CMD_PAUSE, CU_CMD_SCREENSHOT,
+    CU_CMD_DRIVE_TDE
+};
+int   cu_command(int cmd, int unit, int drive);
+
+int   cu_true_drive(int unit);              /* unit 8-11: true drive emulation on? */
+
+/* Called around everything that blocks the emulator's main loop. */
+void  cu_modal_begin(void);
+void  cu_modal_end(void);
+/* The user drags the border of a window: 1 started, 0 finished */
+void  cu_live_resize(int active);
+/* Drop keyboard events SDL queued while a native window had the focus. */
+void  cu_flush_keys(void);
+int   cu_quit_pending(void);
+
+const char *cu_machine_name(void);
+const char *cu_version(void);
+/* malloc()ed, newline separated: "0 title", then the files, then "blocks free" */
+char *cu_image_listing(const char *path);
+
+/* ---- implemented by the AppKit side -------------------------------- */
+
+void  co_ui_ready(void);            /* menu tree and actions are available */
+void  co_state_changed(void);       /* refresh open settings window */
+void  co_shutdown(void);
+
+enum { CO_FILE_OPEN = 0, CO_FILE_OPEN_IN_IMAGE, CO_FILE_SAVE, CO_FILE_DIR };
+/* results are malloc()ed, NULL on cancel */
+char *co_file_dialog(const char *title, int mode, int *image_index);
+/* image_index: 0 or the program chosen (1..); autostart: attach/load or run */
+enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK };
+char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart);
+char *co_text_dialog(const char *title, const char *previous);
+int   co_slider_dialog(const char *title, int cur, int min, int max, void (*live)(int));
+enum { CO_MSG_OK = 0, CO_MSG_YESNO, CO_MSG_CPUJAM, CO_MSG_UNIT };
+int   co_message(const char *title, const char *message, int mode);
+int   co_choose(const char *title, const char **items, const int *enabled, int count, int selected);
+void  co_show_text(const char *title, const char *text);
+void  co_about(const char *credits);
+void  co_poll_show(const char *title, const char *text);
+void  co_poll_hide(void);
+
+/* status bar */
+#define CO_STATUSBAR_HEIGHT 24
+void  co_sb_update(void *nswindow, int visible);
+void  co_sb_speed(int percent, int fps, int warp, int paused);
+/* enabled: 1 emulated drive, 2 virtual device (no true drive emulation) */
+void  co_sb_drive_enable(int unit, int enabled, int dual);
+void  co_sb_drive_track(int unit, int drive, int half_track, int side);
+void  co_sb_drive_led(int unit, int drive, int led1, int led2);
+void  co_sb_drive_image(int unit, int drive, const char *image);
+void  co_sb_tape(int enabled, int motor, int control, int counter);
+void  co_sb_tape_image(const char *image);
+void  co_sb_note(const char *text);         /* shown for a few seconds */
+void  co_sb_message(const char *text);      /* CPU jam etc., NULL to clear */
+
+/* monitor */
+void  co_mon_open(int show);
+void  co_mon_close(int keep_open);
+void  co_mon_out(const char *utf8);
+char *co_mon_read(const char *prompt);
+
+#endif

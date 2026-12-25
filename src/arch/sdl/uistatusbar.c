@@ -44,7 +44,12 @@
 #include "uimenu.h"
 #include "uistatusbar.h"
 #include "videoarch.h"
+#include "tapeport.h"
 #include "vsyncapi.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 /* ----------------------------------------------------------------- */
 /* static functions/variables */
@@ -107,6 +112,18 @@ static void display_tape(void)
 {
     int len;
 
+#ifdef VICE_COCOA_UI
+    {
+        /* like the GTK3 UI: shown when there is a datasette, even without a tape */
+        int device = TAPEPORT_DEVICE_NONE;
+
+        if (resources_get_int("TapePort1Device", &device) < 0) {
+            device = TAPEPORT_DEVICE_NONE;
+        }
+        co_sb_tape(device == TAPEPORT_DEVICE_DATASETTE, tape_motor, tape_control, tape_counter % 1000);
+    }
+#endif
+
     if (tape_enabled) {
         len = sprintf(&(statusbar_text[STATUSBAR_TAPE_POS]), "%c%03d%c", (tape_motor) ? '*' : ' ', tape_counter, " >f<R"[tape_control]);
     } else {
@@ -129,6 +146,10 @@ static void display_speed(void)
 
     vsyncarch_get_metrics(&vsync_metric_cpu_percent, &vsync_metric_emulated_fps, &vsync_metric_warp_enabled);
 
+#ifdef VICE_COCOA_UI
+    co_sb_speed((int)(vsync_metric_cpu_percent + 0.5), (int)(vsync_metric_emulated_fps + 0.5), vsync_metric_warp_enabled, ui_pause_active());
+    display_tape();
+#endif
     sep = ui_pause_active() ? ('P' | 0x80) : vsync_metric_warp_enabled ? ('W' | 0x80) : '/';
 
     len = sprintf(&(statusbar_text[STATUSBAR_SPEED_POS]), "%3d%%%c%2dfps", (int)(vsync_metric_cpu_percent + 0.5), sep, (int)(vsync_metric_emulated_fps + 0.5));
@@ -166,6 +187,9 @@ void ui_enable_drive_status(ui_drive_enable_t state, int *drive_led_color)
     offset = STATUSBAR_DRIVE_POS + 1; /* point to the T */
 
     for (drive_number = 0; drive_number < 4; ++drive_number) {
+#ifdef VICE_COCOA_UI
+        co_sb_drive_enable(drive_number, cocoa_drive_state(drive_number, drive_state & 1), drive_is_dualdrive_by_devnr(drive_number + 8));
+#endif
         if (drive_state & 1) {
             statusbar_drive_offset[drive_number][0] = (int)offset;
             ui_display_drive_led(drive_number, 0, 0, 0);
@@ -202,6 +226,10 @@ void ui_display_drive_track(unsigned int drive_number,
     unsigned int track_number = half_track_number / 2;
     unsigned int offset;
 
+#ifdef VICE_COCOA_UI
+    co_sb_drive_track(drive_number, drive_base, half_track_number, disk_side);
+#endif
+
 #ifdef SDL_DEBUG
     fprintf(stderr, "%s\n", __func__);
 #endif
@@ -232,6 +260,10 @@ void ui_display_drive_led(unsigned int drive_number,
     int high, low, trk;
     int offset;
 
+#ifdef VICE_COCOA_UI
+    co_sb_drive_led(drive_number, drive_base, led_pwm1, led_pwm2);
+#endif
+
 #ifdef SDL_DEBUG
     fprintf(stderr, "%s: drive %i, led_pwm1 = %i, led_pwm2 = %u\n", __func__, drive_number, led_pwm1, led_pwm2);
 #endif
@@ -261,6 +293,9 @@ void ui_display_drive_led(unsigned int drive_number,
 
 void ui_display_drive_current_image(unsigned int init_number, unsigned int drive_number, const char *image)
 {
+#ifdef VICE_COCOA_UI
+    co_sb_drive_image(init_number, drive_number, image);
+#endif
 #ifdef SDL_DEBUG
     fprintf(stderr, "%s\n", __func__);
 #endif
@@ -270,6 +305,12 @@ void ui_display_drive_current_image(unsigned int init_number, unsigned int drive
 
 void ui_set_tape_status(int port, int tape_status)
 {
+#ifdef VICE_COCOA_UI
+    /* only the first datasette is shown, don't mix it with the second one */
+    if (port != 0) {
+        return;
+    }
+#endif
     tape_enabled = tape_status;
 
     display_tape();
@@ -277,6 +318,12 @@ void ui_set_tape_status(int port, int tape_status)
 
 void ui_display_tape_motor_status(int port, int motor)
 {
+#ifdef VICE_COCOA_UI
+    /* only the first datasette is shown, don't mix it with the second one */
+    if (port != 0) {
+        return;
+    }
+#endif
     tape_motor = motor;
 
     display_tape();
@@ -284,6 +331,12 @@ void ui_display_tape_motor_status(int port, int motor)
 
 void ui_display_tape_control_status(int port, int control)
 {
+#ifdef VICE_COCOA_UI
+    /* only the first datasette is shown, don't mix it with the second one */
+    if (port != 0) {
+        return;
+    }
+#endif
     tape_control = control;
 
     display_tape();
@@ -291,15 +344,25 @@ void ui_display_tape_control_status(int port, int control)
 
 void ui_display_tape_counter(int port, int counter)
 {
+#ifdef VICE_COCOA_UI
+    /* only the first datasette is shown, don't mix it with the second one */
+    if (port != 0) {
+        return;
+    }
+#endif
     if (tape_counter != counter) {
+        tape_counter = counter;
         display_tape();
     }
-
-    tape_counter = counter;
 }
 
 void ui_display_tape_current_image(int port, const char *image)
 {
+#ifdef VICE_COCOA_UI
+    if (port == 0) {
+        co_sb_tape_image(image);
+    }
+#endif
 #ifdef SDL_DEBUG
     fprintf(stderr, "%s: %s\n", __func__, image);
 #endif
@@ -459,6 +522,9 @@ static void uistatusbar_draw_canvas(video_canvas_t *canvas, int draw, int color)
         }
 
         text = statusbar_text;
+#ifdef VICE_COCOA_UI
+        co_sb_message(NULL);
+#endif
         if (machine_is_jammed()) {
             text = machine_jam_reason();
         } else {
@@ -470,6 +536,13 @@ static void uistatusbar_draw_canvas(video_canvas_t *canvas, int draw, int color)
             }
         }
         text_len = strlen(text);
+#ifdef VICE_COCOA_UI
+        /* shown in a native view */
+        if (text != statusbar_text) {
+            co_sb_message(text);
+        }
+        maxchars = 0;
+#endif
 
         for (i = 0; i < maxchars; ++i) {
             c = i < text_len ? text[i] : ' ';

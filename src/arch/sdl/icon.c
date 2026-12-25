@@ -61,6 +61,7 @@
  */
 void sdl_ui_set_window_icon(SDL_Window *window)
 {
+#ifndef VICE_COCOA_UI   /* the application has a proper icon */
     SDL_Surface *surface;
     char *path;
 
@@ -78,6 +79,7 @@ void sdl_ui_set_window_icon(SDL_Window *window)
 
     /* ...and the surface containing the icon pixel data is no longer required. */
     SDL_FreeSurface(surface);
+#endif
 }
 
 #else

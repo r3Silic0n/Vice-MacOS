@@ -39,6 +39,10 @@
 #include "menu_common.h"
 
 #include "uifilereq.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 static menu_draw_t *menu_draw;
@@ -376,6 +380,32 @@ static char * display_drive_menu(void)
 
 #define SDL_FILESELECTOR_DIRMODE    ARCHDEP_OPENDIR_NO_HIDDEN_FILES
 
+#ifdef VICE_COCOA_UI
+char* sdl_ui_file_selection_dialog(const char* title, ui_menu_filereq_mode_t mode)
+{
+    int cmode = CO_FILE_OPEN;
+
+    switch (mode) {
+        case FILEREQ_MODE_CHOOSE_FILE_IN_IMAGE:
+            cmode = CO_FILE_OPEN_IN_IMAGE;
+            break;
+        case FILEREQ_MODE_SAVE_FILE:
+            cmode = CO_FILE_SAVE;
+            break;
+        case FILEREQ_MODE_CHOOSE_DIR:
+            cmode = CO_FILE_DIR;
+            break;
+        default:
+            /* "Choose audio file to record to" asks for a new file */
+            if (strstr(title, "record to") != NULL) {
+                cmode = CO_FILE_SAVE;
+            }
+            break;
+    }
+    last_selected_image_pos = 0;
+    return cocoa_file_dialog(title, cmode, &last_selected_image_pos);
+}
+#else
 char* sdl_ui_file_selection_dialog(const char* title, ui_menu_filereq_mode_t mode)
 {
     int total, dirs, files, menu_max;
@@ -608,6 +638,7 @@ char* sdl_ui_file_selection_dialog(const char* title, ui_menu_filereq_mode_t mod
 
     return retval;
 }
+#endif /* VICE_COCOA_UI */
 
 void sdl_ui_file_selection_dialog_shutdown(void)
 {
@@ -732,6 +763,26 @@ char* sdl_ui_slot_selection_dialog(const char* title, ui_menu_slot_mode_t mode)
     if (mode == SLOTREQ_MODE_CHOOSE_SLOT) {
         cur = last_selected_pos;
     }
+
+#ifdef VICE_COCOA_UI
+    {
+        const char **names = lib_malloc(sizeof(char *) * total);
+        int *enabled = lib_malloc(sizeof(int) * total);
+
+        for (i = 0; i < total; i++) {
+            names[i] = slots->entries[i].slot_string;
+            enabled[i] = slots->entries[i].used || mode == SLOTREQ_MODE_SAVE_SLOT;
+        }
+        cur = co_choose(title, names, enabled, total, cur);
+        if (cur >= 0 && enabled[cur]) {
+            last_selected_pos = cur;
+            retval = util_concat(current_dir, ARCHDEP_DIR_SEP_STR, slots->entries[cur].slot_name, NULL);
+        }
+        lib_free(names);
+        lib_free(enabled);
+        active = 0;
+    }
+#endif
 
     while (active) {
         if (redraw) {

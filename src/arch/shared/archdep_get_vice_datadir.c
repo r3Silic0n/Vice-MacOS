@@ -31,6 +31,7 @@
 #include <stddef.h>
 
 #include "archdep_boot_path.h"
+#include "archdep_file_exists.h"
 #include "archdep_is_macos_bindist.h"
 #include "archdep_user_config_path.h"
 #include "lib.h"
@@ -65,6 +66,12 @@ char *archdep_get_vice_datadir(void)
     /* any new UI should add code here to avoid build errors */
 # endif
 #elif defined(MACOS_COMPILE)
+    /* self-contained application: X.app/Contents/{MacOS,Resources/share/vice} */
+    path = util_join_paths(archdep_boot_path(), "..", "Resources", "share", "vice", NULL);
+    if (archdep_file_exists(path)) {
+        return path;
+    }
+    lib_free(path);
     if (archdep_is_macos_bindist()) {
         path = util_join_paths(archdep_boot_path(), "..", "share", "vice", NULL);
     } else {

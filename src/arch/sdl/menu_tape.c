@@ -46,6 +46,11 @@
 #include "uifilereq.h"
 #include "uimenu.h"
 #include "uimsgbox.h"
+#ifdef VICE_COCOA_UI
+#include "autostart.h"
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 #include "util.h"
 
 UI_MENU_DEFINE_RADIO(TapePort1Device)
@@ -116,11 +121,41 @@ static UI_MENU_CALLBACK(TapePort2Device_dynmenu_callback)
     return MENU_SUBMENU_STRING;
 }
 
+#ifdef VICE_COCOA_UI
+/* the panel can attach the image, or load/run a program from it */
+static void attach_or_start(int port)
+{
+    int index = 0;
+    int autostart = 0;
+    char *title = lib_msprintf("Attach a tape image to port #%d", port + 1);
+    char *name = cocoa_media_dialog(title, CO_MEDIA_TAPE, &index, &autostart);
+
+    lib_free(title);
+    if (name == NULL) {
+        return;
+    }
+    if (autostart || index > 0) {
+        if (autostart_tape(name, NULL, (unsigned int)index,
+                           autostart ? AUTOSTART_MODE_RUN : AUTOSTART_MODE_LOAD, (unsigned int)port) < 0) {
+            ui_error("Cannot autostart tape image.");
+        }
+    } else if (tape_image_attach((unsigned int)port + 1, name) < 0) {
+        ui_error("Cannot attach tape image.");
+    }
+    lib_free(name);
+}
+#endif
+
 static UI_MENU_CALLBACK(attach_tape1_callback)
 {
+#ifndef VICE_COCOA_UI
     char *name;
+#endif
 
     if (activated) {
+#ifdef VICE_COCOA_UI
+        attach_or_start(TAPEPORT_PORT_1);
+#else
         name = sdl_ui_file_selection_dialog("Select tape image", FILEREQ_MODE_CHOOSE_FILE);
         if (name != NULL) {
             if (tape_image_attach(TAPEPORT_PORT_1 + 1, name) < 0) {
@@ -128,6 +163,7 @@ static UI_MENU_CALLBACK(attach_tape1_callback)
             }
             lib_free(name);
         }
+#endif
         ui_action_finish(ACTION_TAPE_ATTACH_1);
     }
     return NULL;
@@ -135,9 +171,14 @@ static UI_MENU_CALLBACK(attach_tape1_callback)
 
 static UI_MENU_CALLBACK(attach_tape2_callback)
 {
+#ifndef VICE_COCOA_UI
     char *name;
+#endif
 
     if (activated) {
+#ifdef VICE_COCOA_UI
+        attach_or_start(TAPEPORT_PORT_2);
+#else
         name = sdl_ui_file_selection_dialog("Select tape image", FILEREQ_MODE_CHOOSE_FILE);
         if (name != NULL) {
             if (tape_image_attach(TAPEPORT_PORT_2 + 1, name) < 0) {
@@ -145,6 +186,7 @@ static UI_MENU_CALLBACK(attach_tape2_callback)
             }
             lib_free(name);
         }
+#endif
         ui_action_finish(ACTION_TAPE_ATTACH_2);
     }
     return NULL;

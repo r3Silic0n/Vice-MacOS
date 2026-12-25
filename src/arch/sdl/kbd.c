@@ -265,6 +265,16 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
         return; /* do not pass keypress to emulated keyboard */
     }
 
+#ifdef VICE_COCOA_UI
+    /* Command combinations never belong to the emulated machine */
+    if (mod & KMOD_GUI) {
+        /* the usual shortcut of VICE; an action can only have one hotkey */
+        if (SDL1x_to_SDL2x_Keys(key) == SDLK_F9 && !(mod & (KMOD_SHIFT | KMOD_ALT | KMOD_CTRL))) {
+            ui_action_trigger(ACTION_MACHINE_RESET_CPU);
+        }
+        return;
+    }
+#endif
     keyboard_key_pressed((unsigned long)key, sdlkbd_get_modifier(mod));
 }
 

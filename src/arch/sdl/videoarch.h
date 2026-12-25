@@ -60,6 +60,11 @@ struct video_container_s {
 
     /** \brief State variable for making sure that the OS let us leave fullscreen sanely. */
     int leaving_fullscreen;
+#ifdef VICE_COCOA_UI
+    /** \brief Space reserved for the native status bar */
+    int bar_height;
+    int bar_was_fullscreen;
+#endif
 
     /** \brief Recorded width, for dealing with windowing systems that forget
      * how big the window was when leaving fullscreen. */

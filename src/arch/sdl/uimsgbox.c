@@ -38,6 +38,18 @@
 #include "uifonts.h"
 #include "uimenu.h"
 #include "uimsgbox.h"
+
+#ifdef VICE_COCOA_UI
+
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+
+int message_box(const char *title, char *message, int message_mode)
+{
+    return cocoa_message(title, message, message_mode);
+}
+
+#else
 #include "vsync.h"
 
 #define MAX_MSGBOX_LEN 28
@@ -337,3 +349,5 @@ int message_box(const char *title, char *message, int message_mode)
     }
     return handle_message_box(title, (const char *)message, message_mode);
 }
+
+#endif /* VICE_COCOA_UI */

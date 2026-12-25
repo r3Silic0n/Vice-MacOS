@@ -223,6 +223,10 @@ int sdl_ui_reset_tickmark_colors(uint8_t color);
 int sdl_ui_set_toggle_colors(int state);
 int sdl_ui_set_default_colors(void);
 void sdl_ui_menu_shutdown(void);
+#ifdef VICE_COCOA_UI
+const char *sdl_ui_menu_item_text(ui_menu_entry_t *item);
+void sdl_ui_menu_activate_native(ui_menu_entry_t *item);
+#endif
 
 const char *sdl_ui_menu_video_slider_helper(int activated, ui_callback_data_t param, const char *resource_name, const int min, const int max);
 

@@ -33,5 +33,6 @@
     # Audio, video recording, screenshots
     media-record            <Command><Shift>r
     media-stop              <Command><Shift>s
-    screenshot-quicksave    Pause
+    # Mac keyboards have no Pause key
+    screenshot-quicksave    <Option><Command>s
 !endif

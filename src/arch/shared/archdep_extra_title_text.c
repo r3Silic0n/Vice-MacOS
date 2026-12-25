@@ -58,7 +58,9 @@ static char *extra_title_text = NULL;
  */
 const char *archdep_extra_title_text(void)
 {
-#if defined(USE_SDLUI) || defined(USE_SDL2UI)
+#if defined(VICE_COCOA_UI)
+    return "";      /* there is a menu bar */
+#elif defined(USE_SDLUI) || defined(USE_SDL2UI)
     if (extra_title_text == NULL) {
         char *menu_keyname = kbd_get_menu_keyname();
 

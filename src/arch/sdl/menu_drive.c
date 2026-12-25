@@ -50,6 +50,10 @@
 #include "uimsgbox.h"
 #include "util.h"
 #include "vdrive-internal.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 /* only LOAD and SAVE are valid, rest are handled by UI action handlers */
 enum {
@@ -250,8 +254,27 @@ static UI_MENU_CALLBACK(attach_disk_callback)
     if (activated)  {
         int   unit  = UNIT_FROM_PTR(param);
         int   drive = DRIVE_FROM_PTR(param);
+#ifdef VICE_COCOA_UI
+        /* the panel can attach the image, or load/run a program from it */
+        int   index     = 0;
+        int   autostart = 0;
+        char *title     = drive_is_dualdrive_by_devnr((unsigned int)unit)
+            ? lib_msprintf("Attach a disk image to drive %d:%d", unit, drive)
+            : lib_msprintf("Attach a disk image to drive %d", unit);
+        char *name      = cocoa_media_dialog(title, CO_MEDIA_DISK, &index, &autostart);
+
+        lib_free(title);
+        if (name != NULL && (autostart || index > 0)) {
+            if (autostart_disk(unit, drive, name, NULL, (unsigned int)index,
+                               autostart ? AUTOSTART_MODE_RUN : AUTOSTART_MODE_LOAD) < 0) {
+                ui_error("Cannot autostart disk image.");
+            }
+            lib_free(name);
+        } else
+#else
         char *name  = sdl_ui_file_selection_dialog("Select disk image",
                                                    FILEREQ_MODE_CHOOSE_FILE);
+#endif
         if (name != NULL) {
            if (file_system_attach_disk(unit, drive, name) < 0) {
                 ui_error("Cannot attach disk image.");

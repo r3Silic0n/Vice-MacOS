@@ -37,6 +37,10 @@
 #include "ui.h"
 #include "uimenu.h"
 #include "uipoll.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 /* #define DEBUG_UIPOLL */
@@ -84,6 +88,13 @@ SDL_Event sdl_ui_poll_event(const char *what, const char *target, VICE_SDL_Joyst
     int polling = 1;
     int i;
 
+#ifdef VICE_COCOA_UI
+    char *text = lib_msprintf("Press %s%s%s", what, target != NULL ? " for: " : "", target != NULL ? target : "");
+    SDL_RaiseWindow(sdl_active_canvas->container->window);
+    cu_flush_keys();
+    co_poll_show("Waiting for input", text);
+    lib_free(text);
+#endif
     sdl_ui_clear();
     i = sdl_ui_print("Polling ", 0, 0);
     i = i + sdl_ui_print(what, i, 0);
@@ -144,6 +155,9 @@ SDL_Event sdl_ui_poll_event(const char *what, const char *target, VICE_SDL_Joyst
     if (polling == 1) {
         e.type = SDL_USEREVENT;
     }
+#ifdef VICE_COCOA_UI
+    co_poll_hide();
+#endif
     DBG(("sdl_ui_poll_event e.type:%02x polling:%d axis value:%d", e.type, polling, e.jaxis.value));
     return e;
 }

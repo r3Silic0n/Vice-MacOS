@@ -3287,6 +3287,14 @@ else
   AC_MSG_RESULT([no (realdevice disabled)])
 fi
 
+dnl --- native macOS (AppKit) menus, dialogs and settings on top of the SDL2 UI ---
+VICE_ARG_ENABLE_LIST(cocoaui,
+  AS_HELP_STRING([--enable-cocoaui], [native macOS menus and dialogs for the SDL2 UI [[default=no]]]))
+AM_CONDITIONAL(COCOA_UI, test x"$enable_cocoaui" = "xyes")
+if test x"$enable_cocoaui" = "xyes"; then
+  AC_DEFINE(VICE_COCOA_UI,,[Use native macOS menus and dialogs with the SDL2 UI.])
+fi
+
 AC_SUBST(VICE_CPPFLAGS)
 AC_SUBST(VICE_CFLAGS)
 AC_SUBST(VICE_CXXFLAGS)
