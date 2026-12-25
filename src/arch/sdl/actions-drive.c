@@ -26,9 +26,14 @@
  */
 
 #include "vice.h"
+#include <string.h>
+#include <stdio.h>
 
 #include "attach.h"
 #include "drive.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#endif
 #include "fliplist.h"
 #include "interrupt.h"
 #include "types.h"
@@ -109,15 +114,38 @@ static void drive_reset_install_action(ui_action_map_t *self)
                                    DRIVE_BUTTON_SWAP_8|DRIVE_BUTTON_SWAP_9);
 }
 
+/* tell what has happened, there is nothing else to see */
+#ifdef VICE_COCOA_UI
+static void flip_note(int unit, int drive, const char *format, const char *image)
+{
+    const char *name = image != NULL ? strrchr(image, '/') : NULL;
+    char text[400], place[8];
+
+    snprintf(place, sizeof place, drive_is_dualdrive_by_devnr((unsigned int)unit) ? "%d:%d" : "%d", unit, drive);
+    snprintf(text, sizeof text, format, place, name != NULL ? name + 1 : image != NULL ? image : "");
+    co_sb_note(text);
+}
+#else
+#define flip_note(unit, drive, format, image)
+#endif
+
 /** \brief  Add current image to fliplist action
  *
  * \param[in]   self    action map
  */
 static void fliplist_add_action(ui_action_map_t *self)
 {
+    const char *image;
     UNPACK_U_D(self->data);
-    (void)drive;
-    fliplist_add_image(unit);
+
+    image = file_system_get_disk_name((unsigned int)unit, (unsigned int)drive);
+    if (image == NULL) {
+        flip_note(unit, drive, "There is no disk in drive %s", NULL);
+    } else if (fliplist_add_image((unsigned int)FLIPLIST_OF(unit, drive))) {
+        flip_note(unit, drive, "Fliplist of drive %s: added %s", image);
+    } else {
+        flip_note(unit, drive, "Fliplist of drive %s has it already: %s", image);
+    }
 }
 
 /** \brief  Remove current image from fliplist action
@@ -127,19 +155,37 @@ static void fliplist_add_action(ui_action_map_t *self)
 static void fliplist_remove_action(ui_action_map_t *self)
 {
     UNPACK_U_D(self->data);
-    (void)drive;
-    fliplist_remove(unit, NULL);
+
+    if (fliplist_contains((unsigned int)FLIPLIST_OF(unit, drive))) {
+        flip_note(unit, drive, "Fliplist of drive %s: removed %s",
+                  file_system_get_disk_name((unsigned int)unit, (unsigned int)drive));
+        fliplist_remove((unsigned int)FLIPLIST_OF(unit, drive), NULL);
+    } else {
+        flip_note(unit, drive, "The disk in drive %s is not in its fliplist", NULL);
+    }
 }
 
-/** \brief  Add next image in fliplist action
+static void flip(int unit, int drive, int direction)
+{
+    unsigned int list = (unsigned int)FLIPLIST_OF(unit, drive);
+
+    if (fliplist_get_head(list) == NULL) {
+        flip_note(unit, drive, "The fliplist of drive %s is empty", NULL);
+    } else if (fliplist_attach_head(list, direction)) {
+        flip_note(unit, drive, "Drive %s: %s", file_system_get_disk_name((unsigned int)unit, (unsigned int)drive));
+    } else {
+        flip_note(unit, drive, "Drive %s: the disk image could not be attached", NULL);
+    }
+}
+
+/** \brief  Attach next image in fliplist action
  *
  * \param[in]   self    action map
  */
 static void fliplist_next_action(ui_action_map_t *self)
 {
     UNPACK_U_D(self->data);
-    (void)drive;
-    fliplist_attach_head(unit, 1);
+    flip(unit, drive, FLIP_NEXT);
 }
 
 /** \brief  Attach previous image in fliplist action
@@ -149,10 +195,41 @@ static void fliplist_next_action(ui_action_map_t *self)
 static void fliplist_previous_action(ui_action_map_t *self)
 {
     UNPACK_U_D(self->data);
-    (void)drive;
-    fliplist_attach_head(unit, 0);
+    flip(unit, drive, FLIP_PREV);
 }
 
+/** \brief  Clear the fliplist of a drive
+ *
+ * \param[in]   self    action map
+ */
+static void fliplist_clear_action(ui_action_map_t *self)
+{
+    UNPACK_U_D(self->data);
+    fliplist_clear_list((unsigned int)FLIPLIST_OF(unit, drive));
+    flip_note(unit, drive, "The fliplist of drive %s is empty now", NULL);
+}
+
+#define FLIPLIST_ACTIONS(u, d)                              \
+    {   .action  = ACTION_FLIPLIST_ADD_##u##_##d,           \
+        .handler = fliplist_add_action,                     \
+        .data    = UNIT_DRIVE_TO_PTR(u, d)                  \
+    },                                                      \
+    {   .action  = ACTION_FLIPLIST_REMOVE_##u##_##d,        \
+        .handler = fliplist_remove_action,                  \
+        .data    = UNIT_DRIVE_TO_PTR(u, d)                  \
+    },                                                      \
+    {   .action  = ACTION_FLIPLIST_NEXT_##u##_##d,          \
+        .handler = fliplist_next_action,                    \
+        .data    = UNIT_DRIVE_TO_PTR(u, d)                  \
+    },                                                      \
+    {   .action  = ACTION_FLIPLIST_PREVIOUS_##u##_##d,      \
+        .handler = fliplist_previous_action,                \
+        .data    = UNIT_DRIVE_TO_PTR(u, d)                  \
+    },                                                      \
+    {   .action  = ACTION_FLIPLIST_CLEAR_##u##_##d,         \
+        .handler = fliplist_clear_action,                   \
+        .data    = UNIT_DRIVE_TO_PTR(u, d)                  \
+    }
 
 /** \brief  List of mappings for machine-related actions */
 static const ui_action_map_t drive_actions[] = {
@@ -289,23 +366,15 @@ static const ui_action_map_t drive_actions[] = {
         .data    = vice_int_to_ptr(11)
     },
 
-    /* fliplist (unit #8 only for now) */
-    {   .action  = ACTION_FLIPLIST_ADD_8_0,
-        .handler = fliplist_add_action,
-        .data    = UNIT_DRIVE_TO_PTR(8, 0)
-    },
-    {   .action  = ACTION_FLIPLIST_REMOVE_8_0,
-        .handler = fliplist_remove_action,
-        .data    = UNIT_DRIVE_TO_PTR(8, 0)
-    },
-    {   .action  = ACTION_FLIPLIST_NEXT_8_0,
-        .handler = fliplist_next_action,
-        .data    = UNIT_DRIVE_TO_PTR(8, 0)
-    },
-    {   .action  = ACTION_FLIPLIST_PREVIOUS_8_0,
-        .handler = fliplist_previous_action,
-        .data    = UNIT_DRIVE_TO_PTR(8, 0)
-    },
+    /* fliplists, one file for all of them */
+    FLIPLIST_ACTIONS(8, 0),
+    FLIPLIST_ACTIONS(8, 1),
+    FLIPLIST_ACTIONS(9, 0),
+    FLIPLIST_ACTIONS(9, 1),
+    FLIPLIST_ACTIONS(10, 0),
+    FLIPLIST_ACTIONS(10, 1),
+    FLIPLIST_ACTIONS(11, 0),
+    FLIPLIST_ACTIONS(11, 1),
     {   .action  = ACTION_FLIPLIST_LOAD_8_0,
         .handler = sdl_ui_activate_item_action,
         .dialog  = true
@@ -314,7 +383,6 @@ static const ui_action_map_t drive_actions[] = {
         .handler = sdl_ui_activate_item_action,
         .dialog  = true
     },
-    /* SDL UI doesn't provide a "clear" option, so we won't provide one here */
 
     UI_ACTION_MAP_TERMINATOR
 };

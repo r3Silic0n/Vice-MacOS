@@ -13,8 +13,8 @@ sources of the two user interfaces (2026-12-25).
 
 ## Disks
 
-- [ ] Fliplist for drives 9 to 11, and for the second drive of dual drives
-- [ ] Clear the fliplist; next and previous image in the drive menu of the status bar
+- [x] Fliplist for drives 9 to 11, and for the second drive of dual drives
+- [x] Clear the fliplist; next and previous image in the drive menu of the status bar
 
 ## Joysticks
 

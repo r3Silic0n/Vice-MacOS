@@ -59,13 +59,13 @@ struct fliplist_s {
     unsigned int unit;
 };
 
-static fliplist_t fliplist[NUM_DISK_UNITS] = {
-    (fliplist_t)NULL,
-    (fliplist_t)NULL
-};
+#define NUM_FLIPLISTS   (NUM_DISK_UNITS * NUM_DRIVES)
+#define LIST_UNIT(list)     (((list) - 8) % NUM_DISK_UNITS + 8)
+#define LIST_DRIVE(list)    (((list) - 8) / NUM_DISK_UNITS)
 
-static char *current_image = (char *)NULL;
-static unsigned int current_drive;
+/* the first image of each list, "unit" is FLIPLIST_OF(unit, drive) everywhere */
+static fliplist_t fliplist[NUM_FLIPLISTS];
+
 static fliplist_t iterator;
 
 static const char flip_file_header_old[] = "# Vice fliplist file";
@@ -119,7 +119,7 @@ void fliplist_resources_shutdown(void)
 {
     int i;
 
-    for (i = 0; i < NUM_DISK_UNITS; i++) {
+    for (i = 0; i < NUM_FLIPLISTS; i++) {
         fliplist_clear_list(8 + i);
     }
 
@@ -145,39 +145,51 @@ int fliplist_cmdline_options_init(void)
 
 void fliplist_shutdown(void)
 {
-    lib_free(current_image);
-    current_image = NULL;
 }
 
-void fliplist_set_current(unsigned int unit, const char *filename)
+/* the image that is attached, NULL if it isn't in the list */
+static fliplist_t find_current(unsigned int unit)
 {
-    lib_free(current_image);
-    current_image = lib_strdup(filename);
-    current_drive = unit;
+    const char *attached = file_system_get_disk_name(LIST_UNIT(unit), LIST_DRIVE(unit));
+    fliplist_t it = fliplist[unit - 8];
+
+    if (it != NULL && attached != NULL) {
+        do {
+            if (strcmp(it->image, attached) == 0 || archdep_real_path_equal(it->image, attached)) {
+                return it;
+            }
+            it = it->next;
+        } while (it != fliplist[unit - 8]);
+    }
+    return NULL;
+}
+
+static fliplist_t get_head(unsigned int unit)
+{
+    fliplist_t current = find_current(unit);
+
+    return current != NULL ? current : fliplist[unit - 8];
 }
 
 char *fliplist_get_head(unsigned int unit)
 {
-    if (fliplist[unit - 8]) {
-        return fliplist[unit - 8]->image;
-    }
-    return NULL;
+    fliplist_t head = get_head(unit);
+
+    return head != NULL ? head->image : NULL;
 }
 
 const char *fliplist_get_next(unsigned int unit)
 {
-    if (fliplist[unit - 8]) {
-        return fliplist[unit - 8]->next->image;
-    }
-    return NULL;
+    fliplist_t head = get_head(unit);
+
+    return head != NULL ? head->next->image : NULL;
 }
 
 const char *fliplist_get_prev(unsigned int unit)
 {
-    if (fliplist[unit - 8]) {
-        return fliplist[unit - 8]->prev->image;
-    }
-    return NULL;
+    fliplist_t head = get_head(unit);
+
+    return head != NULL ? head->prev->image : NULL;
 }
 
 const char *fliplist_get_image(fliplist_t fl)
@@ -190,22 +202,17 @@ unsigned int fliplist_get_unit(fliplist_t fl)
     return fl->unit;
 }
 
-bool fliplist_add_image(unsigned int unit)
+bool fliplist_contains(unsigned int unit)
 {
-    fliplist_t n;
+    return find_current(unit) != NULL;
+}
 
-    if (current_image == NULL) {
-        return false;
-    }
-    if (strcmp(current_image, "") == 0) {
-        return false;
-    }
+static void append(unsigned int unit, const char *image)
+{
+    fliplist_t n = lib_malloc(sizeof(struct fliplist_s));
 
-    n = lib_malloc(sizeof(struct fliplist_s));
-    n->image = lib_strdup(current_image);
-    unit = n->unit = current_drive;
-
-    log_message(LOG_DEFAULT, "Adding `%s' to fliplist[%u]", n->image, unit);
+    n->image = lib_strdup(image);
+    n->unit = unit;
     if (fliplist[unit - 8]) {
         fliplist[unit - 8]->prev->next = n;
         n->prev = fliplist[unit - 8]->prev;
@@ -216,95 +223,92 @@ bool fliplist_add_image(unsigned int unit)
         n->next = n;
         n->prev = n;
     }
+}
+
+bool fliplist_add_file(unsigned int unit, const char *image)
+{
+    fliplist_t it = fliplist[unit - 8];
+
+    if (it != NULL) {
+        do {
+            if (strcmp(it->image, image) == 0) {
+                return false;
+            }
+            it = it->next;
+        } while (it != fliplist[unit - 8]);
+    }
+    log_message(LOG_DEFAULT, "Adding `%s' to fliplist[%u]", image, unit);
+    append(unit, image);
     show_fliplist(unit);
     return true;
 }
 
+/* add the image that is attached */
+bool fliplist_add_image(unsigned int unit)
+{
+    const char *attached = file_system_get_disk_name(LIST_UNIT(unit), LIST_DRIVE(unit));
 
+    if (attached == NULL || attached[0] == 0 || find_current(unit) != NULL) {
+        return false;
+    }
+    return fliplist_add_file(unit, attached);
+}
+
+/* without a name: the image that is attached */
 void fliplist_remove(unsigned int unit, const char *image)
 {
-    fliplist_t tmp;
+    fliplist_t it = image == NULL ? find_current(unit) : fliplist[unit - 8];
 
-    if (fliplist[unit - 8] == NULL) {
+    if (it == NULL) {
         return;
     }
-    if (image == (char *) NULL) {
-        /* no image given, so remove the head */
-        if ((fliplist[unit - 8] == fliplist[unit - 8]->next) &&
-            (fliplist[unit - 8] == fliplist[unit - 8]->prev)) {
-            /* this is the last entry */
-            tmp = fliplist[unit - 8];
-            fliplist[unit - 8] = (fliplist_t) NULL;
-        } else {
-            fliplist[unit - 8]->next->prev = fliplist[unit - 8]->prev;
-            fliplist[unit - 8]->prev->next = fliplist[unit - 8]->next;
-            tmp = fliplist[unit - 8];
-            fliplist[unit - 8] = fliplist[unit - 8]->next;
-        }
-        log_message(LOG_DEFAULT, "Removing `%s' from fliplist[%u]",
-                    tmp->image, unit);
-        lib_free(tmp->image);
-        lib_free(tmp);
-        show_fliplist(unit);
-        return;
-    } else {
-        /* do a lookup and remove it */
-        fliplist_t it = fliplist[unit - 8];
-
-        if (strcmp(it->image, image) == 0) {
-            /* it's the head */
-            fliplist_remove(unit, NULL);
-            return;
-        }
-        it = it->next;
-        while ((strcmp(it->image, image) != 0) &&
-               (it != fliplist[unit - 8])) {
+    if (image != NULL) {
+        while (strcmp(it->image, image) != 0) {
             it = it->next;
+            if (it == fliplist[unit - 8]) {
+                log_message(LOG_DEFAULT, "Cannot remove `%s'; not found in fliplist[%u]", image, unit);
+                return;
+            }
         }
-
-        if (it == fliplist[unit - 8]) {
-            log_message(LOG_DEFAULT,
-                        "Cannot remove `%s'; not found in fliplist[%u]",
-                        it->image, unit);
-            return;
-        }
-
+    }
+    log_message(LOG_DEFAULT, "Removing `%s' from fliplist[%u]", it->image, unit);
+    if (it->next == it) {
+        fliplist[unit - 8] = NULL;
+    } else {
         it->next->prev = it->prev;
         it->prev->next = it->next;
-        lib_free(it->image);
-        lib_free(it);
-        show_fliplist(unit);
+        if (fliplist[unit - 8] == it) {
+            fliplist[unit - 8] = it->next;
+        }
     }
+    lib_free(it->image);
+    lib_free(it);
+    show_fliplist(unit);
 }
 
 
 /** \brief  Attach new image from the fliplist
  *
- * \param[in]   unit        drive unit number (8-11)
+ * \param[in]   unit        list, see FLIPLIST_OF()
  * \param[in]   direction   attach either next (>=1) or previous image
+ *
+ * If the attached image isn't in the list, the first or last one is next.
  *
  * \return  boolean
  */
 bool fliplist_attach_head(unsigned int unit, int direction)
 {
+    fliplist_t it = find_current(unit);
+
     if (fliplist[unit - 8] == NULL) {
         return false;
     }
-
     if (direction) {
-        fliplist[unit - 8] = fliplist[unit - 8]->next;
+        it = it != NULL ? it->next : fliplist[unit - 8];
     } else {
-        fliplist[unit - 8] = fliplist[unit - 8]->prev;
+        it = it != NULL ? it->prev : fliplist[unit - 8]->prev;
     }
-
-    if (file_system_attach_disk(
-                fliplist[unit - 8]->unit,
-                0,  /* drive */
-                fliplist[unit - 8]->image) < 0) {
-        /* shouldn't happen, so ignore it */
-        return false;   /* handle it anyway */
-    }
-    return true;
+    return file_system_attach_disk(LIST_UNIT(unit), LIST_DRIVE(unit), it->image) >= 0;
 }
 
 fliplist_t fliplist_init_iterate(unsigned int unit)
@@ -399,7 +403,11 @@ int fliplist_save_list(unsigned int unit, const char *filename)
 
             /* omit the ";UNIT X" line if this is the only unit */
             if (all_units) {
-                fprintf(fp, ";UNIT %u\n", unit);
+                if (LIST_DRIVE(unit) > 0) {
+                    fprintf(fp, ";UNIT %u:%u\n", LIST_UNIT(unit), LIST_DRIVE(unit));
+                } else {
+                    fprintf(fp, ";UNIT %u\n", unit);
+                }
             }
             /* output the names of the images */
             do {
@@ -422,7 +430,7 @@ int fliplist_save_list(unsigned int unit, const char *filename)
             while (flip != fliplist[unit - 8]);
         }
         unit++;
-    } while (all_units && ((unit - 8) < NUM_DISK_UNITS));
+    } while (all_units && ((unit - 8) < NUM_FLIPLISTS));
 
     if (fp) {
         fclose(fp);
@@ -471,7 +479,7 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
     /* remove current fliplist */
     if (unit == FLIPLIST_ALL_UNITS) {
         all_units = 1;
-        for (i = 0; i < NUM_DISK_UNITS; i++) {
+        for (i = 0; i < NUM_FLIPLISTS; i++) {
             fliplist_clear_list(i + 8);
         }
     } else {
@@ -539,7 +547,7 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
                 long unit_long = -1;
                 char *unit_buffer = buffer + 5; /* points to the number (old) or the space before it (new) */
 
-                unit_long = strtol(unit_buffer, NULL, 10);
+                unit_long = strtol(unit_buffer, &unit_buffer, 10);
                 DBG(("got UNIT '%s' number: %ld", unit_buffer, unit_long));
 
                 if ((unit_long < 8) || (unit_long > 11)) {
@@ -554,7 +562,8 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
                     return -1;
                 }
 
-                unit = (unsigned int)unit_long;
+                /* "8:1" is the second drive of a dual drive */
+                unit = (unsigned int)FLIPLIST_OF(unit_long, unit_buffer[0] == ':' && unit_buffer[1] == '1' ? 1 : 0);
             }
             continue;
         }
@@ -566,8 +575,6 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
 
         /* skip empty lines, non empty lines contain a filename */
         if (buffer[0] != 0) {
-            fliplist_t tmp;
-
             *b = '\0';
 
             DBG(("file name: '%s'", buffer));
@@ -597,24 +604,8 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
             DBG(("file full name: '%s'", buffer_fullname));
 
             if (archdep_access(buffer_fullname, ARCHDEP_ACCESS_R_OK) == 0) {
-                tmp = lib_malloc(sizeof(struct fliplist_s));
-                tmp->image = lib_strdup(buffer_fullname);
-                tmp->unit = unit;
-
+                append(unit, buffer_fullname);
                 lib_free(buffer_fullname);
-
-                if (fliplist[unit - 8] == NULL) {
-                    /* the first entry in the list */
-                    fliplist[unit - 8] = tmp;
-                    tmp->prev = tmp;
-                    tmp->next = tmp;
-                } else {
-                    /* add next entry at the bottom of the list */
-                    fliplist[unit - 8]->prev->next = tmp;
-                    tmp->prev = fliplist[unit - 8]->prev;
-                    fliplist[unit - 8]->prev = tmp;
-                    tmp->next = fliplist[unit - 8];
-                }
                 listok = 1;
             } else {
                 log_error(LOG_DEFAULT, "File '%s' could not be added to flip list", buffer_fullname);
@@ -629,10 +620,8 @@ int fliplist_load_list(unsigned int unit, const char *filename, int autoattach)
     lib_free(fliplist_name);
 
     if (listok) {
-        current_drive = unit;
-
         if (all_units) {
-            for (i = 0; i < NUM_DISK_UNITS; i++) {
+            for (i = 0; i < NUM_FLIPLISTS; i++) {
                 show_fliplist(i + 8);
             }
         } else {

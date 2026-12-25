@@ -35,6 +35,10 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Fliplists for every drive, and for the second drive of dual drives. In the
+            menu of the drives in the status bar: next and previous disk, the list itself
+            with the attached disk marked, add several disk images at once, remove, clear,
+            load and save. The status bar shows which disk was attached.
 2026-12-25  VSID has a window of its own, after the music player of droiD64: playlist
             (m3u files, order by dragging), HVSC browser with song lengths and STIL,
             level meters and waveform, seeking, fast forward, repeat, chip, PAL/NTSC,

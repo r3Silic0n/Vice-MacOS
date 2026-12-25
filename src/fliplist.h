@@ -41,8 +41,13 @@ void fliplist_resources_shutdown(void);
 int fliplist_cmdline_options_init(void);
 
 void fliplist_shutdown(void);
-void fliplist_set_current(unsigned int unit, const char *image);
+/* Each drive has a list, the "unit" of all functions is this. The first drive of
+ * a unit has the number of the unit. */
+#define FLIPLIST_OF(unit, drive)    ((unit) + (drive) * 4)
+
 bool fliplist_add_image(unsigned int unit);
+bool fliplist_add_file(unsigned int unit, const char *image);
+bool fliplist_contains(unsigned int unit);      /* the attached image */
 void fliplist_remove(unsigned int unit, const char *image);
 bool fliplist_attach_head(unsigned int unit, int direction);
 fliplist_t fliplist_init_iterate(unsigned int unit);

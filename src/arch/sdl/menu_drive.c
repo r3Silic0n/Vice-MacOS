@@ -1218,31 +1218,103 @@ DRIVE_MENU(9)
 DRIVE_MENU(10)
 DRIVE_MENU(11)
 
+#define FLIPLIST_ITEMS(u, d)                                \
+    {   .action   = ACTION_FLIPLIST_NEXT_##u##_##d,         \
+        .string   = "Attach next image in fliplist",        \
+        .type     = MENU_ENTRY_OTHER                        \
+    },                                                      \
+    {   .action   = ACTION_FLIPLIST_PREVIOUS_##u##_##d,     \
+        .string   = "Attach previous image in fliplist",    \
+        .type     = MENU_ENTRY_OTHER                        \
+    },                                                      \
+    {   .action   = ACTION_FLIPLIST_ADD_##u##_##d,          \
+        .string   = "Add current image to fliplist",        \
+        .type     = MENU_ENTRY_OTHER                        \
+    },                                                      \
+    {   .action   = ACTION_FLIPLIST_REMOVE_##u##_##d,       \
+        .string   = "Remove current image from fliplist",   \
+        .type     = MENU_ENTRY_OTHER                        \
+    },                                                      \
+    {   .action   = ACTION_FLIPLIST_CLEAR_##u##_##d,        \
+        .string   = "Clear fliplist",                       \
+        .type     = MENU_ENTRY_OTHER                        \
+    }
+
+#define FLIPLIST_MENU(u, d)                                             \
+    static const ui_menu_entry_t fliplist_##u##_##d##_menu[] = {        \
+        FLIPLIST_ITEMS(u, d),                                           \
+        SDL_MENU_LIST_END                                               \
+    };
+
+FLIPLIST_MENU(8, 1)
+FLIPLIST_MENU(9, 0)
+FLIPLIST_MENU(9, 1)
+FLIPLIST_MENU(10, 0)
+FLIPLIST_MENU(10, 1)
+FLIPLIST_MENU(11, 0)
+FLIPLIST_MENU(11, 1)
+
+/* the second drive only if it's a dual drive */
+#define FLIPLIST_SHOW(u)                                                \
+    static UI_MENU_CALLBACK(fliplist_show_##u##_1_callback)             \
+    {                                                                   \
+        return drive_is_dualdrive_by_devnr(u) ? MENU_SUBMENU_STRING     \
+                                              : MENU_NOT_AVAILABLE_STRING; \
+    }
+
+FLIPLIST_SHOW(8)
+FLIPLIST_SHOW(9)
+FLIPLIST_SHOW(10)
+FLIPLIST_SHOW(11)
+
 static const ui_menu_entry_t fliplist_menu[] = {
-    {   .action   = ACTION_FLIPLIST_ADD_8_0,
-        .string   = "Add current image to fliplist",
-        .type     = MENU_ENTRY_OTHER,
+    SDL_MENU_ITEM_TITLE("Drive 8"),
+    FLIPLIST_ITEMS(8, 0),
+    SDL_MENU_ITEM_SEPARATOR,
+    {   .string   = "Drive 8:1",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = fliplist_show_8_1_callback,
+        .data     = (ui_callback_data_t)fliplist_8_1_menu
     },
-    {   .action   = ACTION_FLIPLIST_REMOVE_8_0,
-        .string   = "Remove current image from fliplist",
-        .type     = MENU_ENTRY_OTHER,
+    {   .string   = "Drive 9",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = submenu_callback,
+        .data     = (ui_callback_data_t)fliplist_9_0_menu
     },
-    {   .action   = ACTION_FLIPLIST_NEXT_8_0,
-        .string   = "Attach next image in fliplist",
-        .type     = MENU_ENTRY_OTHER,
+    {   .string   = "Drive 9:1",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = fliplist_show_9_1_callback,
+        .data     = (ui_callback_data_t)fliplist_9_1_menu
     },
-    {   .action   = ACTION_FLIPLIST_PREVIOUS_8_0,
-        .string   = "Attach previous image in fliplist",
-        .type     = MENU_ENTRY_OTHER,
+    {   .string   = "Drive 10",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = submenu_callback,
+        .data     = (ui_callback_data_t)fliplist_10_0_menu
     },
+    {   .string   = "Drive 10:1",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = fliplist_show_10_1_callback,
+        .data     = (ui_callback_data_t)fliplist_10_1_menu
+    },
+    {   .string   = "Drive 11",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = submenu_callback,
+        .data     = (ui_callback_data_t)fliplist_11_0_menu
+    },
+    {   .string   = "Drive 11:1",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = fliplist_show_11_1_callback,
+        .data     = (ui_callback_data_t)fliplist_11_1_menu
+    },
+    SDL_MENU_ITEM_SEPARATOR,
     {   .action   = ACTION_FLIPLIST_LOAD_8_0,
-        .string   = "Load fliplist",
+        .string   = "Load fliplists",
         .type     = MENU_ENTRY_DIALOG,
         .callback = fliplist_callback,
         .data     = (ui_callback_data_t)UI_FLIP_LOAD
     },
     {  .action    = ACTION_FLIPLIST_SAVE_8_0,
-       .string    = "Save fliplist",
+       .string    = "Save fliplists",
        .type      = MENU_ENTRY_DIALOG,
        .callback  = fliplist_callback,
        .data      = (ui_callback_data_t)UI_FLIP_SAVE
@@ -1596,7 +1668,7 @@ ui_menu_entry_t drive_menu_template[] = {
         .data     = (ui_callback_data_t)autostart_settings_menu
     },
 /* 27 */
-    {   .string   = "Fliplist settings",
+    {   .string   = "Fliplist",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)fliplist_menu

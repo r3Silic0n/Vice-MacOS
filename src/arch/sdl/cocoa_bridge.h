@@ -88,9 +88,16 @@ enum {
     CU_CMD_TAPE_ATTACH, CU_CMD_TAPE_DETACH, CU_CMD_TAPE_PLAY, CU_CMD_TAPE_STOP,
     CU_CMD_TAPE_REWIND, CU_CMD_TAPE_FFWD, CU_CMD_TAPE_RECORD, CU_CMD_TAPE_RESETCNT,
     CU_CMD_WARP, CU_CMD_PAUSE, CU_CMD_SCREENSHOT,
-    CU_CMD_DRIVE_TDE, CU_CMD_JOY_SWAP, CU_CMD_JOY_KEYSET, CU_CMD_STOP_RECORDING
+    CU_CMD_DRIVE_TDE, CU_CMD_JOY_SWAP, CU_CMD_JOY_KEYSET, CU_CMD_STOP_RECORDING,
+    CU_CMD_FLIP_NEXT, CU_CMD_FLIP_PREVIOUS, CU_CMD_FLIP_ADD, CU_CMD_FLIP_REMOVE, CU_CMD_FLIP_CLEAR,
+    CU_CMD_FLIP_LOAD, CU_CMD_FLIP_SAVE
 };
 int   cu_command(int cmd, int unit, int drive);
+
+/* fliplist of a drive: malloc()ed paths, one in each line; current: 0.., -1 if the disk isn't in it */
+char *cu_flip_list(int unit, int drive, int *current);
+int   cu_flip_attach(int unit, int drive, const char *path);
+int   cu_flip_add(int unit, int drive, const char *path);
 
 int   cu_true_drive(int unit);              /* unit 8-11: true drive emulation on? */
 int   cu_joy_swapped(void);

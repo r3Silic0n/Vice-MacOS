@@ -292,7 +292,7 @@ static const struct {
 static BOOL isHiddenPage(NSString *path)
 {
     return [[NSArray arrayWithObjects:@"Reset", @"Edit", @"Help", @"Debug", @"Snapshot", @"Save media file",
-                                      @"Drive>Create new disk image", @"Drive>Fliplist settings",
+                                      @"Drive>Create new disk image", @"Drive>Fliplist",
                                       @"Cartridge>Attach raw image", nil] containsObject:path];
 }
 

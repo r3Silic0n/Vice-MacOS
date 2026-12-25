@@ -741,6 +741,107 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
     }
 }
 
+/* several disks of a program, to change them quickly */
+- (void)addFliplist:(int)unit drive:(int)drive to:(NSMenu *)menu
+{
+    int current = -1;
+    char *text = cu_flip_list(unit, drive, &current);
+    NSString *all = text != NULL ? CUString(text) : @"";
+    NSArray *paths = [all length] > 0 ? [all componentsSeparatedByString:@"\n"] : [NSArray array];
+    NSMenu *list = [[NSMenu alloc] initWithTitle:@"Fliplist"];
+    NSMenuItem *item;
+    NSUInteger i;
+
+    free(text);
+    if ([paths count] > 0) {
+        [self add:@"Next Disk" command:CU_CMD_FLIP_NEXT unit:unit drive:drive to:menu];
+        [self add:@"Previous Disk" command:CU_CMD_FLIP_PREVIOUS unit:unit drive:drive to:menu];
+    }
+
+    [list setAutoenablesItems:NO];
+    for (i = 0; i < [paths count]; i++) {
+        item = [[NSMenuItem alloc] initWithTitle:[[paths objectAtIndex:i] lastPathComponent]
+                                          action:@selector(flipPicked:) keyEquivalent:@""];
+        [item setTarget:self];
+        [item setTag:unit | (drive << 8)];
+        [item setRepresentedObject:[paths objectAtIndex:i]];
+        [item setToolTip:[paths objectAtIndex:i]];
+        [item setState:(int)i == current ? NSControlStateValueOn : NSControlStateValueOff];
+        [list addItem:item];
+    }
+    if ([paths count] > 0) {
+        [list addItem:[NSMenuItem separatorItem]];
+    }
+    item = [[NSMenuItem alloc] initWithTitle:@"Add Disk Images\u2026" action:@selector(flipAdd:) keyEquivalent:@""];
+    [item setTarget:self];
+    [item setTag:unit | (drive << 8)];
+    [list addItem:item];
+    if ([driveImage[unit - 8][drive] length] > 0) {
+        if (current < 0) {
+            [self add:@"Add This Disk" command:CU_CMD_FLIP_ADD unit:unit drive:drive to:list];
+        } else {
+            [self add:@"Remove This Disk" command:CU_CMD_FLIP_REMOVE unit:unit drive:drive to:list];
+        }
+    }
+    if ([paths count] > 0) {
+        [self add:@"Clear List" command:CU_CMD_FLIP_CLEAR unit:unit drive:drive to:list];
+    }
+    [list addItem:[NSMenuItem separatorItem]];
+    [self add:@"Load Fliplists\u2026" command:CU_CMD_FLIP_LOAD unit:unit drive:drive to:list];
+    [self add:@"Save Fliplists\u2026" command:CU_CMD_FLIP_SAVE unit:unit drive:drive to:list];
+
+    item = [[NSMenuItem alloc] initWithTitle:@"Fliplist" action:NULL keyEquivalent:@""];
+    [item setSubmenu:list];
+    [menu addItem:item];
+}
+
+- (void)flipPicked:(NSMenuItem *)sender
+{
+    if (!cu_flip_attach((int)[sender tag] & 0xff, (int)[sender tag] >> 8, [[sender representedObject] fileSystemRepresentation])) {
+        NSBeep();
+    }
+}
+
+- (void)flipAdd:(NSMenuItem *)sender
+{
+    /* not while the menu is still being closed */
+    [self performSelector:@selector(flipChoose:) withObject:[NSNumber numberWithInteger:[sender tag]] afterDelay:0];
+}
+
+- (void)flipChoose:(NSNumber *)place
+{
+    int unit = [place intValue] & 0xff, drive = [place intValue] >> 8;
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+
+    [panel setAllowsMultipleSelection:YES];
+    [panel setMessage:[NSString stringWithFormat:@"Disk images for the fliplist of drive %d", unit]];
+    [panel setPrompt:@"Add"];
+    cu_modal_begin();
+    if ([panel runModal] == NSModalResponseOK) {
+        NSMutableArray *paths = [NSMutableArray array];
+
+        for (NSURL *url in [panel URLs]) {
+            [paths addObject:[url path]];
+        }
+        [self flipAddPaths:paths unit:unit drive:drive];
+    }
+    cu_modal_end();
+}
+
+- (void)flipAddPaths:(NSArray *)paths unit:(int)unit drive:(int)drive
+{
+    int added = 0;
+
+    /* "Disk 2" before "Disk 10" */
+    for (NSString *path in [paths sortedArrayUsingComparator:^NSComparisonResult(id a, id b) {
+        return [(NSString *)a compare:b options:NSCaseInsensitiveSearch | NSNumericSearch];
+    }]) {
+        added += cu_flip_add(unit, drive, [path fileSystemRepresentation]);
+    }
+    co_sb_note([[NSString stringWithFormat:added == 1 ? @"%d disk added to the fliplist" : @"%d disks added to the fliplist",
+                 added] UTF8String]);
+}
+
 - (void)addImageName:(NSString *)name to:(NSMenu *)menu
 {
     if ([name length] > 0) {
@@ -787,6 +888,8 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
                 if ([driveImage[u][d] length] > 0) {
                     [self add:@"Detach Disk Image" command:CU_CMD_DRIVE_DETACH unit:u + 8 drive:d to:menu];
                 }
+                [menu addItem:[NSMenuItem separatorItem]];
+                [self addFliplist:u + 8 drive:d to:menu];
                 [menu addItem:[NSMenuItem separatorItem]];
                 [self add:@"True Drive Emulation" command:CU_CMD_DRIVE_TDE unit:u + 8 drive:0 to:menu];
                 [[menu itemAtIndex:[menu numberOfItems] - 1]

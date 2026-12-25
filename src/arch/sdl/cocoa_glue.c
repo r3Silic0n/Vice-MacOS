@@ -40,6 +40,8 @@
 #include "interrupt.h"
 #include "joy.h"
 #include "keyboard.h"
+#include "attach.h"
+#include "fliplist.h"
 #include "joystick.h"
 #include "lib.h"
 #include "machine.h"
@@ -505,6 +507,13 @@ int cu_command(int cmd, int unit, int drive)
         case CU_CMD_DRIVE_ATTACH:   action = ui_action_id_drive_attach(unit, drive); break;
         case CU_CMD_DRIVE_DETACH:   action = ui_action_id_drive_detach(unit, drive); break;
         case CU_CMD_DRIVE_RESET:    action = ui_action_id_drive_reset(unit); break;
+        case CU_CMD_FLIP_NEXT:      action = ui_action_id_fliplist_next(unit, drive); break;
+        case CU_CMD_FLIP_PREVIOUS:  action = ui_action_id_fliplist_previous(unit, drive); break;
+        case CU_CMD_FLIP_ADD:       action = ui_action_id_fliplist_add(unit, drive); break;
+        case CU_CMD_FLIP_REMOVE:    action = ui_action_id_fliplist_remove(unit, drive); break;
+        case CU_CMD_FLIP_CLEAR:     action = ui_action_id_fliplist_clear(unit, drive); break;
+        case CU_CMD_FLIP_LOAD:      action = ACTION_FLIPLIST_LOAD_8_0; break;
+        case CU_CMD_FLIP_SAVE:      action = ACTION_FLIPLIST_SAVE_8_0; break;
         case CU_CMD_TAPE_ATTACH:    action = ACTION_TAPE_ATTACH_1; break;
         case CU_CMD_TAPE_DETACH:    action = ACTION_TAPE_DETACH_1; break;
         case CU_CMD_TAPE_PLAY:      action = ACTION_TAPE_PLAY_1; break;
@@ -525,6 +534,58 @@ int cu_command(int cmd, int unit, int drive)
     }
     pending_action = action;
     return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* fliplists */
+
+static char *pending_flip = NULL;           /* image to attach */
+static int pending_flip_unit, pending_flip_drive;
+
+char *cu_flip_list(int unit, int drive, int *current)
+{
+    unsigned int list = (unsigned int)FLIPLIST_OF(unit, drive);
+    const char *head = fliplist_contains(list) ? fliplist_get_head(list) : NULL;
+    fliplist_t it;
+    size_t size = 1;
+    char *text;
+    int n = 0;
+
+    *current = -1;
+    for (it = fliplist_init_iterate(list); it != NULL; it = fliplist_next_iterate(list)) {
+        size += strlen(fliplist_get_image(it)) + 1;
+    }
+    text = malloc(size);
+    if (text == NULL) {
+        return NULL;
+    }
+    text[0] = 0;
+    for (it = fliplist_init_iterate(list); it != NULL; it = fliplist_next_iterate(list)) {
+        if (fliplist_get_image(it) == head) {
+            *current = n;
+        }
+        if (n++ > 0) {
+            strcat(text, "\n");
+        }
+        strcat(text, fliplist_get_image(it));
+    }
+    return text;
+}
+
+int cu_flip_attach(int unit, int drive, const char *path)
+{
+    if (sdl_menu_state) {
+        return 0;
+    }
+    util_string_set(&pending_flip, path);
+    pending_flip_unit = unit;
+    pending_flip_drive = drive;
+    return 1;
+}
+
+int cu_flip_add(int unit, int drive, const char *path)
+{
+    return fliplist_add_file((unsigned int)FLIPLIST_OF(unit, drive), path) ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -822,6 +883,23 @@ void cocoa_run_pending(void)
         if (result < 0) {
             co_sb_note("This value could not be set");
         }
+        co_state_changed();
+    }
+
+    if (pending_flip != NULL) {
+        char *path = pending_flip;
+
+        pending_flip = NULL;
+        if (file_system_attach_disk((unsigned int)pending_flip_unit, (unsigned int)pending_flip_drive, path) < 0) {
+            co_sb_note("The disk image could not be attached");
+        } else {
+            char note[400];
+            const char *name = strrchr(path, '/');
+
+            snprintf(note, sizeof note, "Drive %d: %s", pending_flip_unit, name != NULL ? name + 1 : path);
+            co_sb_note(note);
+        }
+        lib_free(path);
         co_state_changed();
     }
 
