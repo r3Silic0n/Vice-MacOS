@@ -1701,11 +1701,13 @@ void sdl_ui_menu_activate_native(ui_menu_entry_t *item)
 
 void sdl_ui_activate(void)
 {
+#ifndef VICE_COCOA_UI   /* the text menu is replaced by the menu bar */
     sdl_pause_state = ui_pause_active();
     if (sdl_pause_state) {
         ui_pause_disable();
     }
     interrupt_maincpu_trigger_trap(sdl_ui_trap, NULL);
+#endif
 }
 
 void sdl_ui_clear(void)

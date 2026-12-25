@@ -81,7 +81,7 @@
 #
 # The keys are where they are on the C64: @ * next to P, : ; = next to L.
 # Taken from osx_pos.vkm of the Cocoa version of VICE 3.1.
-# F12 is RESTORE and doesn't open the menu.
+# F12 is RESTORE.
 
 !CLEAR
 !POSITION

@@ -81,7 +81,6 @@
 #
 # The keys are where they are on the Plus/4: + - next to 0, @ * next to P,
 # : ; = next to L. Taken from osx_pos.vkm of the Cocoa version of VICE 3.1.
-# F12 doesn't open the menu.
 
 !CLEAR
 !POSITION

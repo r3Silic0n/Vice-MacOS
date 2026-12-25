@@ -543,6 +543,7 @@ void ui_hotkeys_arch_install_by_map(ui_action_map_t *map)
     key = map->arch_keysym;
 #endif
     /* check for the menu key */
+#ifndef VICE_COCOA_UI
     if (key == sdl_ui_menukeys[0] && hotkeys_allowed_modifiers(map->arch_modmask) == 0) {
         char *label = ui_action_get_hotkey_label(map->action);
 
@@ -553,6 +554,7 @@ void ui_hotkeys_arch_install_by_map(ui_action_map_t *map)
         lib_free(label);
         ui_action_map_clear_hotkey(map);
     }
+#endif
 }
 
 void ui_hotkeys_arch_remove_by_map(ui_action_map_t *map)

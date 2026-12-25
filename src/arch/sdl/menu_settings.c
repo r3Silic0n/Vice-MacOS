@@ -475,6 +475,7 @@ static UI_MENU_CALLBACK(load_joymap_from_callback)
 UI_MENU_DEFINE_TOGGLE(SaveResourcesOnExit)
 UI_MENU_DEFINE_TOGGLE(ConfirmOnExit)
 
+#ifndef VICE_COCOA_UI
 static UI_MENU_CALLBACK(custom_ui_keyset_callback)
 {
     SDL_Event e;
@@ -564,6 +565,7 @@ static const ui_menu_entry_t define_ui_keyset_menu[] = {
     },
     SDL_MENU_LIST_END
 };
+#endif
 
 UI_MENU_DEFINE_TOGGLE(KbdStatusbar)
 
@@ -686,6 +688,7 @@ ui_menu_entry_t settings_manager_menu[] = {
         .callback = load_joymap_callback
     },
 #endif
+#ifndef VICE_COCOA_UI
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Define UI keys",
@@ -693,6 +696,7 @@ ui_menu_entry_t settings_manager_menu[] = {
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_ui_keyset_menu
     },
+#endif
     SDL_MENU_LIST_END
 };
 
@@ -763,6 +767,7 @@ ui_menu_entry_t settings_manager_menu_vsid[] = {
         .string   = "Clear hotkeys",
         .type     = MENU_ENTRY_OTHER
     },
+#ifndef VICE_COCOA_UI
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Define UI keys",
@@ -770,5 +775,6 @@ ui_menu_entry_t settings_manager_menu_vsid[] = {
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_ui_keyset_menu
     },
+#endif
     SDL_MENU_LIST_END
 };

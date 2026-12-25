@@ -278,15 +278,12 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
         }
     }
 #endif
-    if ((int)(key) == sdl_ui_menukeys[0] && hotkeys_allowed_modifiers(mod) == KMOD_NONE
-#ifdef VICE_COCOA_UI
-        /* the menu is always at hand, and F12 can be RESTORE */
-        && !(keyboard_keymap_by_position() && SDL1x_to_SDL2x_Keys(key) == SDLK_F12)
-#endif
-        ) {
+#ifndef VICE_COCOA_UI
+    if ((int)(key) == sdl_ui_menukeys[0] && hotkeys_allowed_modifiers(mod) == KMOD_NONE) {
         sdl_ui_activate();
         return;
     }
+#endif
 
     /* This iterates an array of ~270 elements at the time of writing, exiting
      * early when a map is found for the hotkey, otherwise iterating the full
