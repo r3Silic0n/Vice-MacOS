@@ -541,6 +541,13 @@ static UI_MENU_CALLBACK(warranty_callback)
 }
 
 const ui_menu_entry_t help_menu[] = {
+#ifdef VICE_COCOA_UI
+    {   .action   = ACTION_HELP_MANUAL,
+        .string   = "VICE manual",
+        .type     = MENU_ENTRY_OTHER
+    },
+    SDL_MENU_ITEM_SEPARATOR,
+#endif
     {   .action   = ACTION_HELP_ABOUT,
         .string   = "About",
         .type     = MENU_ENTRY_DIALOG,

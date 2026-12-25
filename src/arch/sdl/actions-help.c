@@ -29,12 +29,28 @@
 
 #include "uiactions.h"
 #include "uimenu.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#endif
 
 #include "actions-help.h"
 
 
+#ifdef VICE_COCOA_UI
+/** \brief  Open the manual in the browser */
+static void help_manual_action(ui_action_map_t *self)
+{
+    co_show_manual();
+}
+#endif
+
 /** \brief  List of mappings for help actions */
 static const ui_action_map_t help_actions[] = {
+#ifdef VICE_COCOA_UI
+    {   .action  = ACTION_HELP_MANUAL,
+        .handler = help_manual_action
+    },
+#endif
     {   .action  = ACTION_HELP_ABOUT,
         .handler = sdl_ui_activate_item_action,
         .dialog  = true

@@ -23,7 +23,7 @@ sources of the two user interfaces (2026-12-25).
 
 ## Help
 
-- [ ] VICE manual in the Help menu
+- [x] VICE manual in the Help menu
 
 ## VSID
 
@@ -34,8 +34,8 @@ sources of the two user interfaces (2026-12-25).
 
 ## Settings that are missing
 
-- [ ] Volume of the Datasette sound
-- [ ] Monitor: font, colours, length of the history
-- [ ] Pause while the settings window is open
+- [x] Volume of the Datasette sound
+- [x] Monitor: font, colours, length of the history
+- [x] Pause while the settings window is open
 - [ ] Double click in the panels: attach or autostart
-- [ ] PET: diagnostic pin
+- [x] PET: diagnostic pin

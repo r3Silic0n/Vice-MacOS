@@ -594,7 +594,29 @@ static void cocoa_update_bar(video_container_t *container)
         }
     }
     container->bar_was_fullscreen = fullscreen;
-    co_sb_update(cocoa_window(container->window), height > 0);
+    {
+        int wanted = machine_class != VICE_MACHINE_VSID
+                     && (uistatusbar_state & (UISTATUSBAR_ACTIVE | UISTATUSBAR_ACTIVE_VDC));
+        /* a grabbed mouse has no pointer to call it with */
+        int overlay = co_sb_update(cocoa_window(container->window), height > 0,
+                                   fullscreen && wanted && !_mouse_enabled);
+
+        if (sdl_active_canvas != NULL && container == sdl_active_canvas->container && overlay != cocoa_bar_overlay) {
+            cocoa_bar_overlay = overlay;
+            ui_check_mouse_cursor();
+        }
+    }
+}
+
+int cocoa_bar_overlay = 0;
+
+/* while the emulation is paused */
+void cocoa_refresh_bar(void)
+{
+    if (sdl_active_canvas != NULL && sdl_active_canvas->container != NULL
+        && sdl_active_canvas->container->window != NULL) {
+        cocoa_update_bar(sdl_active_canvas->container);
+    }
 }
 
 /* Output rectangle in renderer pixels: as large as possible above the status bar */

@@ -1463,9 +1463,11 @@ void sdl_ui_activate_pre_action(void)
 {
     DBG(("sdl_ui_activate_pre_action start"));
 
+#ifndef VICE_COCOA_UI   /* native windows don't draw into the picture */
     if (screenshot_is_recording()) {
         screenshot_stop_recording();
     }
+#endif
 
     vsync_suspend_speed_eval();
     sound_suspend();

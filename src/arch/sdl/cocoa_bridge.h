@@ -112,6 +112,10 @@ typedef struct {
 #define CU_LEVELS_MAX 12
 int   cu_levels(int kind, cu_level_t *out);
 /* CRT emulation of the active screen: -1 not available, 0 off, 1 on */
+/* the settings window is open: for "Pause while the settings are open" */
+void  cu_settings_open(int open);
+enum { CU_MON_SYSTEM = 0, CU_MON_WHITE, CU_MON_GREEN, CU_MON_AMBER, CU_MON_BLUE, CU_MON_COLORS };
+const char *cu_monitor_font(int *size, int *colors, int *lines);
 int   cu_crt_filter(char *resource, size_t size);
 
 /* Called around everything that blocks the emulator's main loop. */
@@ -147,6 +151,7 @@ void  cu_hotkeys_default(void);
 
 /* ---- implemented by the AppKit side -------------------------------- */
 
+void  co_show_manual(void);
 void  co_ui_ready(void);            /* menu tree and actions are available */
 void  co_state_changed(void);       /* refresh open settings window */
 void  co_shutdown(void);
@@ -171,7 +176,8 @@ void  co_poll_hide(void);
 /* status bar */
 #define CO_STATUSBAR_HEIGHT 24
 #define CO_JOYPORTS 10
-void  co_sb_update(void *nswindow, int visible);
+/* full screen: only while the pointer is at the lower edge. returns 1 if it's shown over the picture */
+int   co_sb_update(void *nswindow, int visible, int fullscreen);
 void  co_sb_speed(int percent, int fps, int warp, int paused);
 /* enabled: 1 emulated drive, 2 virtual device (no true drive emulation) */
 void  co_sb_drive_enable(int unit, int enabled, int dual);
@@ -189,6 +195,7 @@ void  co_sb_message(const char *text);      /* CPU jam etc., NULL to clear */
 /* monitor */
 void  co_mon_open(int show);
 void  co_mon_close(int keep_open);
+void  co_mon_style(void);                   /* font, colours or history changed */
 void  co_mon_out(const char *utf8);
 char *co_mon_read(const char *prompt);
 

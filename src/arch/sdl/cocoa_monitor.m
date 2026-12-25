@@ -30,7 +30,10 @@
     NSUInteger historyPos;
     NSMutableArray *queue;          /* lines typed or sent by the buttons */
     BOOL waiting;
+    NSColor *ink;
+    NSUInteger lines;
 }
+- (void)applyStyle;
 - (void)show;
 - (void)hide;
 - (void)append:(NSString *)text;
@@ -39,11 +42,90 @@
 
 static CUMonitor *monitor = nil;
 
+static CGFloat promptWidth(NSFont *font);
+
 @implementation CUMonitor
 
 - (NSFont *)font
 {
-    return [NSFont userFixedPitchFontOfSize:12];
+    int size, colors, keep;
+    NSString *name = CUString(cu_monitor_font(&size, &colors, &keep));
+    NSFont *font;
+
+    if ([name isEqualToString:@"C64 Pro Mono"]) {
+        return CUCommodoreFont(size);
+    }
+    if ([name isEqualToString:@"SF Mono"]) {
+        return [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
+    }
+    font = [NSFont fontWithName:name size:size];
+    return font != nil ? font : [NSFont userFixedPitchFontOfSize:size];
+}
+
+- (void)applyStyle
+{
+    static const float inks[][3] = { { 0, 0, 0 }, { 0.93, 0.93, 0.93 }, { 0.3, 0.95, 0.4 }, { 1, 0.72, 0.2 }, { 0.62, 0.6, 1 } };
+    static const float papers[][3] = { { 0, 0, 0 }, { 0.07, 0.07, 0.07 }, { 0.04, 0.07, 0.04 }, { 0.09, 0.06, 0.02 }, { 0.2, 0.18, 0.55 } };
+    NSTextStorage *storage = [output textStorage];
+    NSRange all = NSMakeRange(0, [storage length]);
+    NSFont *font = [self font];
+    NSColor *paper = [NSColor textBackgroundColor];
+    CGFloat height = ceil([font ascender] - [font descender]) + 8, top;
+    int size, colors, keep;
+
+    cu_monitor_font(&size, &colors, &keep);
+    ink = [NSColor textColor];
+    if (colors != CU_MON_SYSTEM) {
+        ink = [NSColor colorWithCalibratedRed:inks[colors][0] green:inks[colors][1] blue:inks[colors][2] alpha:1];
+        paper = [NSColor colorWithCalibratedRed:papers[colors][0] green:papers[colors][1] blue:papers[colors][2] alpha:1];
+    }
+    [output setFont:font];
+    [output setBackgroundColor:paper];
+    [storage addAttribute:NSFontAttributeName value:font range:all];
+    [storage addAttribute:NSForegroundColorAttributeName value:ink range:all];
+
+    /* the line for the commands grows with the font */
+    height = MAX(height, 24);
+    top = height + 16;
+    [input setFont:font];
+    [prompt setFont:font];
+    [input setFrame:NSMakeRect(promptWidth(font), 8, NSWidth([[window contentView] bounds]) - promptWidth(font) - 8, height)];
+    [prompt setFrame:NSMakeRect(8, 11, promptWidth(font) - 10, height - 6)];
+    [[output enclosingScrollView] setFrame:NSMakeRect(0, top, NSWidth([[window contentView] bounds]),
+                                                      NSHeight([[window contentView] bounds]) - 38 - top)];
+    [self trim];
+}
+
+/* "(C:$e5d1) " and a bit more */
+static CGFloat promptWidth(NSFont *font)
+{
+    NSDictionary *attributes = [NSDictionary dictionaryWithObject:font forKey:NSFontAttributeName];
+
+    return ceil([@"(C:$e5d1) " sizeWithAttributes:attributes].width) + 20;
+}
+
+/* not for each line, it takes a while */
+- (void)trim
+{
+    int size, colors, keep;
+
+    cu_monitor_font(&size, &colors, &keep);
+    if (keep >= 0 && lines > (NSUInteger)(keep + keep / 10)) {
+        NSTextStorage *storage = [output textStorage];
+        NSString *text = [storage string];
+        NSUInteger at = 0;
+
+        while (lines > (NSUInteger)keep) {
+            NSRange next = [text rangeOfString:@"\n" options:0 range:NSMakeRange(at, [text length] - at)];
+
+            if (next.location == NSNotFound) {
+                break;
+            }
+            at = NSMaxRange(next);
+            lines--;
+        }
+        [storage deleteCharactersInRange:NSMakeRange(0, at)];
+    }
 }
 
 - (void)addButton:(NSString *)title command:(NSString *)command tip:(NSString *)tip x:(CGFloat *)x y:(CGFloat)y to:(NSView *)view
@@ -120,6 +202,7 @@ static CUMonitor *monitor = nil;
             [window center];
         }
         [window setFrameAutosaveName:@"VICEMonitor"];
+        [self applyStyle];
     }
     return self;
 }
@@ -149,12 +232,14 @@ static CUMonitor *monitor = nil;
 {
     NSTextStorage *storage = [output textStorage];
     NSDictionary *attributes = [NSDictionary dictionaryWithObjectsAndKeys:
-        [self font], NSFontAttributeName, [NSColor textColor], NSForegroundColorAttributeName, nil];
+        [self font], NSFontAttributeName, ink, NSForegroundColorAttributeName, nil];
+    NSUInteger i, length = [text length];
 
     [storage appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attributes]];
-    if ([storage length] > 1000000) {
-        [storage deleteCharactersInRange:NSMakeRange(0, 200000)];
+    for (i = 0; i < length; i++) {
+        lines += [text characterAtIndex:i] == '\n';
     }
+    [self trim];
 }
 
 - (void)enter:(NSString *)line
@@ -268,6 +353,13 @@ static CUMonitor *theMonitor(void)
         monitor = [[CUMonitor alloc] init];
     }
     return monitor;
+}
+
+void co_mon_style(void)
+{
+    @autoreleasepool {
+        [monitor applyStyle];
+    }
 }
 
 void co_mon_open(int show)

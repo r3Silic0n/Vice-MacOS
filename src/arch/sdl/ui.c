@@ -479,7 +479,11 @@ void ui_check_mouse_cursor(void)
         SDL_SetRelativeMouseMode(SDL_FALSE);
 #endif
     } else {
-        if (sdl_active_canvas->fullscreenconfig->enable) {
+        if (sdl_active_canvas->fullscreenconfig->enable
+#ifdef VICE_COCOA_UI
+            && !cocoa_bar_overlay   /* it's needed for the status bar */
+#endif
+            ) {
             /* fullscreen, never show pointer (we really never need it) */
             SDL_ShowCursor(SDL_DISABLE);
 #ifndef USE_SDL2UI
@@ -718,6 +722,12 @@ int ui_resources_init(void)
     if (resources_register_int(resources_int) < 0) {
         return -1;
     }
+
+#ifdef VICE_COCOA_UI
+    if (cocoa_resources_init() < 0) {
+        return -1;
+    }
+#endif
 
     if (machine_class != VICE_MACHINE_VSID) {
         return uistatusbar_init_resources();

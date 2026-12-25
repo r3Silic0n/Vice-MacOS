@@ -44,10 +44,12 @@
 #include "menu_tape.h"
 #include "pet.h"
 #include "pet-resources.h"
+#include "resources.h"
 #include "petmodel.h"
 #include "pets.h"
 #include "types.h"
 #include "uimenu.h"
+#include "userport.h"
 
 /* PET VIDEO SETTINGS */
 
@@ -386,6 +388,26 @@ static const ui_menu_entry_t pet_keyboard_menu[] = {
 UI_MENU_DEFINE_TOGGLE(Crtc)
 UI_MENU_DEFINE_TOGGLE(PETHRE)
 
+/* the pin only does something if its device is on the userport */
+static UI_MENU_CALLBACK(toggle_diagnostic_pin_callback)
+{
+    int pin = 0, device = 0;
+
+    resources_get_int("DiagPin", &pin);
+    resources_get_int("UserportDevice", &device);
+    pin = pin && device == USERPORT_DEVICE_DIAGNOSTIC_PIN;
+    if (activated) {
+        if (pin) {
+            resources_set_int("DiagPin", 0);
+            resources_set_int("UserportDevice", USERPORT_DEVICE_NONE);
+        } else if (resources_set_int("UserportDevice", USERPORT_DEVICE_DIAGNOSTIC_PIN) == 0) {
+            resources_set_int("DiagPin", 1);
+        }
+        return NULL;
+    }
+    return pin ? sdl_menu_text_tick : NULL;
+}
+
 const ui_menu_entry_t pet_hardware_menu[] = {
     {   .string   = "Select PET model",
         .type     = MENU_ENTRY_SUBMENU,
@@ -459,6 +481,10 @@ const ui_menu_entry_t pet_hardware_menu[] = {
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)userport_menu
+    },
+    {   .string   = "Userport diagnostic pin",
+        .type     = MENU_ENTRY_OTHER_TOGGLE,
+        .callback = toggle_diagnostic_pin_callback
     },
     {   .string   = "Tape port devices",
         .type     = MENU_ENTRY_SUBMENU,

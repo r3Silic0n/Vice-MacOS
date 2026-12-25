@@ -656,6 +656,18 @@ static void buildMenuBar(void)
 
 /* ------------------------------------------------------------------ */
 
+void co_show_manual(void)
+{
+    @autoreleasepool {
+        NSString *path = [[[NSBundle mainBundle] resourcePath] stringByAppendingPathComponent:@"manual/vice.html"];
+
+        if (![[NSFileManager defaultManager] fileExistsAtPath:path]
+            || ![[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:path]]) {
+            co_sb_note("The manual could not be opened");
+        }
+    }
+}
+
 void co_ui_ready(void)
 {
     @autoreleasepool {

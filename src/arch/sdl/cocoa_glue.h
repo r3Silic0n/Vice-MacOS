@@ -38,6 +38,9 @@ int   cocoa_message(const char *title, const char *message, int mode);
 int   cocoa_drive_state(int number, int enabled);
 extern int cocoa_live_resize;               /* the user is dragging a window border */
 void  cocoa_show_recording(void);
+int   cocoa_resources_init(void);
+void  cocoa_refresh_bar(void);
+extern int cocoa_bar_overlay;
 void *cocoa_window(SDL_Window *window);     /* NSWindow */
 
 /* called by the callbacks of menu entries when they are asked for their value */

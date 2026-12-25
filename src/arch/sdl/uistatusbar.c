@@ -411,6 +411,7 @@ void ui_display_joyport(uint16_t *joyport)
 /* nothing is drawn while the emulation is paused, but the native bar is there */
 void uistatusbar_paused(void)
 {
+    cocoa_refresh_bar();
     display_speed();
 }
 #endif

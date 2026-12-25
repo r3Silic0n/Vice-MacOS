@@ -209,8 +209,13 @@ static const ui_menu_entry_t keymap_index_submenu_entries[] = {
 };
 
 /* offset in settings_manager_menu[] */
+#ifdef VICE_COCOA_UI
+#define SETTINGS_KEYBOARD_MAPPING_IDX   11
+#define SETTINGS_ACTIVE_KEYMAP_IDX      12
+#else
 #define SETTINGS_KEYBOARD_MAPPING_IDX   10
 #define SETTINGS_ACTIVE_KEYMAP_IDX      11
+#endif
 
 /* update of mapping types ("KeymapIndex") */
 void uikeyboard_update_index_menu(void)
@@ -568,6 +573,9 @@ static const ui_menu_entry_t define_ui_keyset_menu[] = {
 #endif
 
 UI_MENU_DEFINE_TOGGLE(KbdStatusbar)
+#ifdef VICE_COCOA_UI
+UI_MENU_DEFINE_TOGGLE(PauseOnSettings)
+#endif
 
 ui_menu_entry_t settings_manager_menu[] = {
     {   .action   = ACTION_SETTINGS_SAVE,
@@ -607,6 +615,12 @@ ui_menu_entry_t settings_manager_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_ConfirmOnExit_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Pause while the settings are open",
+        .type     = MENU_ENTRY_RESOURCE_TOGGLE,
+        .callback = toggle_PauseOnSettings_callback
+    },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     /* CAUTION: the position of this item is hardcoded above */
@@ -740,6 +754,12 @@ ui_menu_entry_t settings_manager_menu_vsid[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_ConfirmOnExit_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Pause while the settings are open",
+        .type     = MENU_ENTRY_RESOURCE_TOGGLE,
+        .callback = toggle_PauseOnSettings_callback
+    },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .action   = ACTION_HOTKEYS_SAVE,

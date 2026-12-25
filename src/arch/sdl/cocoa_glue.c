@@ -273,6 +273,99 @@ static ui_menu_entry_t *pending_menu = NULL;
 static int pending_idx;
 static char pending_title[200];
 static int pending_action = ACTION_NONE;
+/* ------------------------------------------------------------------ */
+/* settings of this user interface */
+
+static int pause_on_settings, monitor_font_size, monitor_colors;
+static char *monitor_font = NULL;
+static int settings_open = 0;               /* window */
+static int settings_pause = 0;              /* it should be paused for it */
+
+static int set_pause_on_settings(int val, void *param)
+{
+    pause_on_settings = val ? 1 : 0;
+    return 0;
+}
+
+static int set_monitor_font(const char *val, void *param)
+{
+    util_string_set(&monitor_font, val);
+    co_mon_style();
+    return 0;
+}
+
+static int set_monitor_font_size(int val, void *param)
+{
+    if (val < 8 || val > 36) {
+        return -1;
+    }
+    monitor_font_size = val;
+    co_mon_style();
+    return 0;
+}
+
+static int set_monitor_colors(int val, void *param)
+{
+    if (val < 0 || val >= CU_MON_COLORS) {
+        return -1;
+    }
+    monitor_colors = val;
+    co_mon_style();
+    return 0;
+}
+
+static const resource_int_t cocoa_resources_int[] = {
+    { "PauseOnSettings", 0, RES_EVENT_NO, NULL, &pause_on_settings, set_pause_on_settings, NULL },
+    { "MonitorFontSize", 12, RES_EVENT_NO, NULL, &monitor_font_size, set_monitor_font_size, NULL },
+    { "MonitorColors", CU_MON_SYSTEM, RES_EVENT_NO, NULL, &monitor_colors, set_monitor_colors, NULL },
+    RESOURCE_INT_LIST_END
+};
+
+static const resource_string_t cocoa_resources_string[] = {
+    { "MonitorFont", "Menlo", RES_EVENT_NO, NULL, &monitor_font, set_monitor_font, NULL },
+    RESOURCE_STRING_LIST_END
+};
+
+int cocoa_resources_init(void)
+{
+    if (resources_register_string(cocoa_resources_string) < 0) {
+        return -1;
+    }
+    return resources_register_int(cocoa_resources_int);
+}
+
+const char *cu_monitor_font(int *size, int *colors, int *lines)
+{
+    *size = monitor_font_size;
+    *colors = monitor_colors;
+    *lines = -1;                /* no limit */
+    resources_get_int("MonitorScrollbackLines", lines);
+    return monitor_font != NULL ? monitor_font : "";
+}
+
+void cu_settings_open(int open)
+{
+    settings_open = open;
+}
+
+static void check_settings_pause(void)
+{
+    int wanted = settings_open && pause_on_settings;
+
+    if (wanted == settings_pause) {
+        return;
+    }
+    if (wanted && ui_pause_active()) {
+        return;             /* by the user, and it stays so */
+    }
+    settings_pause = wanted;
+    if (wanted) {
+        ui_pause_enable();
+    } else {
+        ui_pause_disable();
+    }
+}
+
 static int pending_tde = 0;                 /* unit number */
 static void stop_recording(void);
 static int pending_stop = 0;                /* recording */
@@ -553,6 +646,14 @@ static int sound_levels(cu_level_t *out)
     if (resources_query_type("SidCart") == RES_INTEGER) {
         resources_get_int("SidCart", &cart);
     }
+    level = add_level(out, &n, "Datasette", "", "DatasetteSoundVolume", 0, 4096, 0, 100, "%.0f%%");
+    if (level != NULL) {
+        int on = 0, device = 0;
+
+        resources_get_int("DatasetteSound", &on);
+        resources_get_int("TapePort1Device", &device);
+        level->enabled = on && device == TAPEPORT_DEVICE_DATASETTE;
+    }
     if (!cart || resources_query_type("SidEngine") != RES_INTEGER) {
         return n;
     }
@@ -663,6 +764,8 @@ void cocoa_run_pending(void)
         entered.text = NULL;
         return;
     }
+
+    check_settings_pause();
 
     if (entered.edit != CU_EDIT_NONE) {
         int result = entered.edit == CU_EDIT_TEXT

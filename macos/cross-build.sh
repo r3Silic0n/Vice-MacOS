@@ -8,11 +8,11 @@
 # TC/out  prefix with static SDL2, SDL2_image, libpng and lib/libcompat.a
 #         (built from macos/compat.c)
 # Also needed: autoconf, automake, bison, flex, xa65, rsvg-convert, ImageMagick,
-# png2icns, xmllint, zip and rcodesign (ad-hoc signature).
+# png2icns, texinfo, xmllint, zip and rcodesign (ad-hoc signature).
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd); : "${TC:?}" "${OUT:?}"
 export PATH=$TC/bin:$PATH TZ=${TZ:-Europe/Budapest}
-VERSION=${VERSION:-261225.13}; O=$TC/out
+VERSION=${VERSION:-261225.14}; O=$TC/out
 mkdir -p "$OUT/build" "$OUT/tmp"
 
 [ -x "$SRC/configure" ] || (cd "$SRC" && ./autogen.sh)
@@ -22,11 +22,13 @@ cd "$OUT/build"
 make -j"$(nproc)"
 
 cd "$OUT"
+"$SRC/macos/make-manual.sh" "$OUT/manual"
 N=VICE-3.11-macOS-arm64-Aqua; rm -rf pkg; mkdir -p pkg/$N/tools; D=pkg/$N
 mk() { # exe dir icon "Name" exts
  A=$D/$1.app/Contents; mkdir -p $A/MacOS $A/Resources/share/vice
  cp "$OUT"/build/src/$1 $A/MacOS/$1; aarch64-apple-darwin-strip -x -S $A/MacOS/$1 2>/dev/null
  mkdir -p $A/Resources/share/vice/common; for d in $2 DRIVES PRINTER hotkeys joymaps; do cp -r "$SRC/data/$d" $A/Resources/share/vice/; done; cp "$SRC"/data/common/*.ttf "$SRC"/data/common/*.txt $A/Resources/share/vice/common/
+ cp -r "$OUT/manual" $A/Resources/
  find $A/Resources -name "Makefile*" -delete
  L=""; for s in 16 32 48 128 256 512 1024; do i=$((s*824/1024)); rsvg-convert -w $i -h $i "$SRC"/data/common/vice-$3_1024.svg -o "$OUT"/tmp/i.png; convert "$OUT"/tmp/i.png -background none -gravity center -extent ${s}x${s} PNG32:"$OUT"/tmp/ic_$s.png; L="$L "$OUT"/tmp/ic_$s.png"; done
  png2icns $A/Resources/VICE.icns $L >/dev/null

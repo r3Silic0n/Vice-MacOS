@@ -30,6 +30,9 @@
 
 #include "menu_common.h"
 #include "monitor.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#endif
 #include "types.h"
 #include "ui.h"
 #include "uiactions.h"
@@ -83,12 +86,107 @@ UI_MENU_DEFINE_STRING(MonitorLogFileName)
 UI_MENU_DEFINE_INT(MonitorChisLines)
 #endif
 
+#ifdef VICE_COCOA_UI
+UI_MENU_DEFINE_RADIO(MonitorFont)
+UI_MENU_DEFINE_RADIO(MonitorColors)
+UI_MENU_DEFINE_SLIDER(MonitorFontSize, 8, 36)
+UI_MENU_DEFINE_INT(MonitorScrollbackLines)
+
+static const ui_menu_entry_t monitor_font_menu[] = {
+    {   .string   = "Menlo",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"Menlo"
+    },
+    {   .string   = "SF Mono",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"SF Mono"
+    },
+    {   .string   = "Monaco",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"Monaco"
+    },
+    {   .string   = "Courier New",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"Courier New"
+    },
+    {   .string   = "Andale Mono",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"Andale Mono"
+    },
+    {   .string   = "C64",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorFont_callback,
+        .data     = (ui_callback_data_t)"C64 Pro Mono"
+    },
+    SDL_MENU_LIST_END
+};
+
+static const ui_menu_entry_t monitor_colors_menu[] = {
+    {   .string   = "Like the system",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorColors_callback,
+        .data     = (ui_callback_data_t)CU_MON_SYSTEM
+    },
+    {   .string   = "White on black",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorColors_callback,
+        .data     = (ui_callback_data_t)CU_MON_WHITE
+    },
+    {   .string   = "Green on black",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorColors_callback,
+        .data     = (ui_callback_data_t)CU_MON_GREEN
+    },
+    {   .string   = "Amber on black",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorColors_callback,
+        .data     = (ui_callback_data_t)CU_MON_AMBER
+    },
+    {   .string   = "Light blue on blue",
+        .type     = MENU_ENTRY_RESOURCE_RADIO,
+        .callback = radio_MonitorColors_callback,
+        .data     = (ui_callback_data_t)CU_MON_BLUE
+    },
+    SDL_MENU_LIST_END
+};
+#endif
+
 const ui_menu_entry_t monitor_menu[] = {
     {   .action   = ACTION_MONITOR_OPEN,
         .string   = "Start monitor",
         .type     = MENU_ENTRY_OTHER,
         .activated = MENU_EXIT_UI_STRING
     },
+#ifdef VICE_COCOA_UI
+    SDL_MENU_ITEM_SEPARATOR,
+    SDL_MENU_ITEM_TITLE("Monitor window"),
+    {   .string   = "Font",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = submenu_radio_callback,
+        .data     = (ui_callback_data_t)monitor_font_menu
+    },
+    {   .string   = "Font size",
+        .type     = MENU_ENTRY_RESOURCE_INT,
+        .callback = slider_MonitorFontSize_callback,
+        .data     = (ui_callback_data_t)"Font size of the monitor (8-36)"
+    },
+    {   .string   = "Colours",
+        .type     = MENU_ENTRY_SUBMENU,
+        .callback = submenu_radio_callback,
+        .data     = (ui_callback_data_t)monitor_colors_menu
+    },
+    {   .string   = "Lines to keep",
+        .type     = MENU_ENTRY_RESOURCE_INT,
+        .callback = int_MonitorScrollbackLines_callback,
+        .data     = (ui_callback_data_t)"Lines to keep in the monitor window (-1: all)"
+    },
+    SDL_MENU_ITEM_SEPARATOR,
+#endif
 #ifdef ALLOW_NATIVE_MONITOR
 #ifndef VICE_COCOA_UI
     {   .string   = "Native monitor",

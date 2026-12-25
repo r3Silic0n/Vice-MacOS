@@ -878,8 +878,28 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
 
 /* ------------------------------------------------------------------ */
 
+/* Full screen: the bar comes when the pointer is moved to the lower edge, and
+ * goes when it leaves or rests. The limit is above the place that opens the Dock. */
+static BOOL wantedInFullscreen(NSWindow *window, NSView *content, BOOL shown)
+{
+    static NSPoint last;
+    static NSTimeInterval moved;
+    static BOOL known = NO;
+    NSPoint p = [window mouseLocationOutsideOfEventStream];
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    BOOL there = p.x >= 0 && p.x <= NSWidth([content bounds])
+                 && p.y >= -2 && p.y <= CO_STATUSBAR_HEIGHT + (shown ? 24 : 6);
+
+    if (!known || p.x != last.x || p.y != last.y) {
+        moved = known ? now : 0;            /* not if it's there from the start */
+        last = p;
+        known = YES;
+    }
+    return shownLevels != nil || note != nil || (there && now - moved < 3);
+}
+
 /* called for each frame */
-void co_sb_update(void *nswindow, int visible)
+int co_sb_update(void *nswindow, int visible, int fullscreen)
 {
     @autoreleasepool {
         NSWindow *window = (__bridge NSWindow *)nswindow;
@@ -887,7 +907,7 @@ void co_sb_update(void *nswindow, int visible)
         CUStatusBar *bar = nil;
 
         if (content == nil) {
-            return;
+            return 0;
         }
         if (note != nil && [noteEnd timeIntervalSinceNow] < 0) {
             note = nil;
@@ -898,12 +918,15 @@ void co_sb_update(void *nswindow, int visible)
                 bar = b;
             }
         }
+        if (fullscreen) {
+            visible = wantedInFullscreen(window, content, bar != nil);
+        }
         if (!visible) {
             if (bar != nil) {
                 [bar removeFromSuperview];
                 [bars removeObjectIdenticalTo:bar];
             }
-            return;
+            return 0;
         }
         if (bar == nil) {
             NSRect rect = [content bounds];
@@ -923,6 +946,7 @@ void co_sb_update(void *nswindow, int visible)
             /* SDL has created a new rendering view */
             [content addSubview:bar positioned:NSWindowAbove relativeTo:nil];
         }
+        return fullscreen != 0;
     }
 }
 

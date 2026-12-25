@@ -1248,7 +1248,13 @@ static CUSettingsController *settings = nil;
         [window makeFirstResponder:list];
     }
     [window makeKeyAndOrderFront:nil];
+    cu_settings_open(1);
     [self refresh];
+}
+
+- (void)windowWillClose:(NSNotification *)notification
+{
+    cu_settings_open(0);
 }
 
 - (BOOL)windowShouldClose:(id)sender

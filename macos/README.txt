@@ -34,6 +34,11 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  The status bar in full screen: move the pointer to the lower edge.
+            The VICE manual in the Help menu. Volume of the Datasette sound in the
+            sound pop-over. Settings > General: pause while the settings are open.
+            Settings > Monitor: font, size, colours, lines to keep. PET: diagnostic
+            pin. A video recording no longer ends when a disk is attached.
 2026-12-25  More in the status bar, still in one line: joysticks, recording time, and
             icons for the picture and the sound with sliders in a pop-over, which work
             while a program runs. Right click on a drive or the tape: contents of the
