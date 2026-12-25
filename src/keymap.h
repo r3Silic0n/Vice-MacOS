@@ -62,8 +62,9 @@
 #define KBD_MAPPING_CH    11    /* "ch" */
 #define KBD_MAPPING_BE    12    /* "be" */
 #define KBD_MAPPING_TR    13    /* "tr" */
-#define KBD_MAPPING_LAST  13
-#define KBD_MAPPING_NUM   14
+#define KBD_MAPPING_HU    14    /* "hun" */
+#define KBD_MAPPING_LAST  14
+#define KBD_MAPPING_NUM   15
 
 int keyboard_get_num_mappings(void);
 
@@ -75,6 +76,9 @@ typedef struct {
 } mapping_info_t;
 
 mapping_info_t *keyboard_get_info_list(void);
+
+/* the active keymap goes by the position of the keys (!POSITION) */
+int keyboard_keymap_by_position(void);
 int keyboard_is_keymap_valid(int sympos, int hosttype, int kbdtype);
 int keyboard_is_hosttype_valid(int hosttype);
 

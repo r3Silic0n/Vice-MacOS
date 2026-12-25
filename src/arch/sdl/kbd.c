@@ -42,6 +42,7 @@
 #include "fullscreenarch.h"
 #include "hotkeys.h"
 #include "keyboard.h"
+#include "keymap.h"
 #include "lib.h"
 #include "log.h"
 #include "machine.h"
@@ -199,6 +200,36 @@ SDLKey SDL1x_to_SDL2x_Keys(SDLKey key)
 
 /* ------------------------------------------------------------------------ */
 
+#ifdef VICE_COCOA_UI
+/* The key at this position on a US keyboard, if the keymap goes by positions */
+SDLKey sdlkbd_by_position(SDLKey key, int scancode)
+{
+    /* from SDL_SCANCODE_A to SDL_SCANCODE_SLASH, without those that are the same
+     * in every layout */
+    static const char us[] = "abcdefghijklmnopqrstuvwxyz1234567890"
+                             "\0\0\0\0\0-=[]\\\\;'`,./";
+
+    if (!keyboard_keymap_by_position()) {
+        return key;
+    }
+    if (scancode == SDL_SCANCODE_NONUSBACKSLASH) {
+        return 167;
+    }
+    if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_SLASH && us[scancode - SDL_SCANCODE_A] != 0) {
+        return us[scancode - SDL_SCANCODE_A];
+    }
+    return key;
+}
+
+/* set while an event of the real keyboard is handled */
+static int event_scancode = 0;
+
+void sdlkbd_set_scancode(int scancode)
+{
+    event_scancode = scancode;
+}
+#endif
+
 static int sdlkbd_get_modifier(SDLMod mod)
 {
     int ret = 0;
@@ -247,7 +278,12 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
         }
     }
 #endif
-    if ((int)(key) == sdl_ui_menukeys[0] && hotkeys_allowed_modifiers(mod) == KMOD_NONE) {
+    if ((int)(key) == sdl_ui_menukeys[0] && hotkeys_allowed_modifiers(mod) == KMOD_NONE
+#ifdef VICE_COCOA_UI
+        /* the menu is always at hand, and F12 can be RESTORE */
+        && !(keyboard_keymap_by_position() && SDL1x_to_SDL2x_Keys(key) == SDLK_F12)
+#endif
+        ) {
         sdl_ui_activate();
         return;
     }
@@ -274,6 +310,7 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
         }
         return;
     }
+    key = sdlkbd_by_position(key, event_scancode);
 #endif
     keyboard_key_pressed((unsigned long)key, sdlkbd_get_modifier(mod));
 }
@@ -296,6 +333,9 @@ void sdlkbd_release(SDLKey key, SDLMod mod)
     }
 #endif
 
+#ifdef VICE_COCOA_UI
+    key = sdlkbd_by_position(key, event_scancode);
+#endif
     keyboard_key_released((unsigned long)key, sdlkbd_get_modifier(mod));
 }
 

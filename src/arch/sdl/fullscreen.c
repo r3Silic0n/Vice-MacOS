@@ -75,7 +75,13 @@ static int fullscreen_enable(struct video_canvas_s *canvas, int enable)
                 switch (e.type) {
                     case SDL_KEYDOWN:
                     case SDL_KEYUP:
+#ifdef VICE_COCOA_UI
+                        sdlkbd_set_scancode(e.key.keysym.scancode);
+#endif
                         sdlkbd_release(SDL2x_to_SDL1x_Keys(e.key.keysym.sym), e.key.keysym.mod);
+#ifdef VICE_COCOA_UI
+                        sdlkbd_set_scancode(0);
+#endif
                         break;
                 }
             }

@@ -76,6 +76,7 @@ sdl_keymaps = \
 	sdl_pos_fi.vkm \
 	sdl_pos_no.vkm \
 	sdl_pos_tr.vkm \
+	sdl_pos_hun.vkm \
 	sdl_keyrah.vkm \
 	sdl_keyrah_de.vkm \
 	sdl_keyrah_retropie.vkm \

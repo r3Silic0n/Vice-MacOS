@@ -284,11 +284,23 @@ void ui_dispatch_events(void)
         switch (e.type) {
             case SDL_KEYDOWN:
                 ui_display_kbd_status(&e);
+#ifdef VICE_COCOA_UI
+                sdlkbd_set_scancode(e.key.keysym.scancode);
+#endif
                 sdlkbd_press(SDL2x_to_SDL1x_Keys(e.key.keysym.sym), e.key.keysym.mod);
+#ifdef VICE_COCOA_UI
+                sdlkbd_set_scancode(0);
+#endif
                 break;
             case SDL_KEYUP:
                 ui_display_kbd_status(&e);
+#ifdef VICE_COCOA_UI
+                sdlkbd_set_scancode(e.key.keysym.scancode);
+#endif
                 sdlkbd_release(SDL2x_to_SDL1x_Keys(e.key.keysym.sym), e.key.keysym.mod);
+#ifdef VICE_COCOA_UI
+                sdlkbd_set_scancode(0);
+#endif
                 break;
 #ifdef HAVE_SDL_NUMJOYSTICKS
             case SDL_JOYAXISMOTION:

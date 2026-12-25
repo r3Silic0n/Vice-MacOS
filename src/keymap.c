@@ -283,6 +283,13 @@ static int keyboard_keyword_vctrl(void)
     return 0;
 }
 
+static int keymap_by_position = 0;
+
+int keyboard_keymap_by_position(void)
+{
+    return keymap_by_position;
+}
+
 static void keyboard_keyword_clear(void)
 {
     int i, j;
@@ -397,6 +404,9 @@ static void keyboard_parse_keyword(char *buffer, int line, const char *filename)
         ret = keyboard_keyword_vctrl();
     } else if (!strcmp(key, "CLEAR")) {
         keyboard_keyword_clear();
+        keymap_by_position = 0;
+    } else if (!strcmp(key, "POSITION")) {
+        keymap_by_position = 1;
     } else if (!strcmp(key, "INCLUDE")) {
         ret = keyboard_keyword_include();
     } else if (!strcmp(key, "UNDEF")) {
@@ -800,6 +810,7 @@ static int keyboard_keymap_load(const char *filename)
     }
 
     keyboard_keyconvmap_alloc();
+    keymap_by_position = 0;
 
     DBG(("<keyboard_keymap_load -> keyboard_parse_keymap"));
     return keyboard_parse_keymap(filename, 0);
@@ -918,6 +929,9 @@ int keyboard_keymap_dump(const char *filename)
     /* FIXME: output the keyboard matrix for the respective target */
 
     fprintf(fp, "!CLEAR\n");
+    if (keymap_by_position) {
+        fprintf(fp, "!POSITION\n");
+    }
     if (lshift_defined()) {
         fprintf(fp, "!LSHIFT %d %d\n", kbd_lshiftrow, kbd_lshiftcol);
     }
@@ -1254,6 +1268,7 @@ static mapping_info_t kbdinfo[KBD_MAPPING_NUM + 1] = {
     { "Finnish (fi)", KBD_MAPPING_FI, "fi" },
     { "French (fr)", KBD_MAPPING_FR, "fr" },
     { "German (de)", KBD_MAPPING_DE, "de" },
+    { "Hungarian (hun)", KBD_MAPPING_HU, "hun" },
     { "Italian (it)", KBD_MAPPING_IT, "it" },
     { "Norwegian (no)", KBD_MAPPING_NO, "no" },
     { "Spanish (es)", KBD_MAPPING_ES, "es" },

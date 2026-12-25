@@ -76,6 +76,10 @@ void kbd_initialize_numpad_joykeys(int *joykeys);
 SDLKey SDL2x_to_SDL1x_Keys(SDLKey key);
 SDLKey SDL1x_to_SDL2x_Keys(SDLKey key);
 
+#ifdef VICE_COCOA_UI
+SDLKey sdlkbd_by_position(SDLKey key, int scancode);
+void sdlkbd_set_scancode(int scancode);
+#endif
 void sdlkbd_press(SDLKey key, SDLMod mod);
 void sdlkbd_release(SDLKey key, SDLMod mod);
 ui_menu_action_t sdlkbd_press_for_menu_action(SDLKey key, SDLMod mod);

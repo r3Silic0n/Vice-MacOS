@@ -34,6 +34,10 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Keyboard mapping "Hungarian (hun)" for the C64, SuperCPU and DTV: the keys are
+            where they are on the C64 (@ * : ; = beside Return), whatever is printed
+            on them. From the positional keymap of the Cocoa version. With it F12
+            is RESTORE. Own keymaps can do the same with the !POSITION keyword.
 2026-12-25  New settings window: sections with icons, search, switches, pop-up menus,
             pages with a way back. Colours, volume and other values change while
             the slider is being moved, numbers and texts are typed in place.

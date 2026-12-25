@@ -1,0 +1,194 @@
+# VICE keyboard mapping file
+#
+# A Keyboard map is read in as patch to the current map.
+#
+# File format:
+# - comment lines start with '#'
+# - keyword lines start with '!keyword'
+# - normal lines have 'keysym/scancode row column shiftflag'
+#
+# Keywords and their lines are:
+# '!CLEAR'               clear whole table
+# '!INCLUDE filename'    read file as mapping file
+# '!LSHIFT row col'      left shift keyboard row/column
+# '!RSHIFT row col'      right shift keyboard row/column
+# '!VSHIFT shiftkey'     virtual shift key (RSHIFT or LSHIFT)
+# '!POSITION'            the key codes are those of the US layout and mean the
+#                        position of the key, whatever is printed on it
+# '!SHIFTL shiftkey'     shift lock key (RSHIFT or LSHIFT)
+#  for emulated keyboards that have only one shift key, set both LSHIFT
+#  and RSHIFT to the same row/col and use RSHIFT for VSHIFT and SHIFTL.
+# '!LCTRL row col'       left control keyboard row/column
+# '!VCTRL ctrlkey'       virtual control key (LCTRL)
+# '!LCBM row col'        left CBM keyboard row/column
+# '!VCBM cbmkey'         virtual CBM key (LCBM)
+# '!UNDEF keysym'        remove keysym from table
+#
+# Shiftflag can have these values, flags can be ORed to combine them:
+# 0x0000      0  key is not shifted for this keysym/scancode
+# 0x0001      1  key is combined with shift for this keysym/scancode
+# 0x0002      2  key is left shift on emulated machine
+# 0x0004      4  key is right shift on emulated machine (use only this one
+#                for emulated keyboards that have only one shift key)
+# 0x0008      8  key can be shifted or not with this keysym/scancode
+# 0x0010     16  deshift key for this keysym/scancode
+# 0x0020     32  another definition for this keysym/scancode follows
+# 0x0040     64  key is shift-lock on emulated machine
+# 0x0080    128  shift modifier required on host
+# 0x0100    256  key is used for an alternative keyboard mapping, e.g. C64 mode in x128
+# 0x0200    512  alt-r (alt-gr) modifier required on host
+# 0x0400   1024  ctrl modifier required on host
+# 0x0800   2048  key is combined with cbm for this keysym/scancode
+# 0x1000   4096  key is combined with ctrl for this keysym/scancode
+# 0x2000   8192  key is (left) cbm on emulated machine
+# 0x4000  16384  key is (left) ctrl on emulated machine
+#
+# Negative row values:
+# 'keysym -1 n' joystick keymap A, direction n
+# 'keysym -2 n' joystick keymap B, direction n
+# 'keysym -3 0' first RESTORE key
+# 'keysym -3 1' second RESTORE key
+# 'keysym -4 0' 40/80 column key (x128)
+# 'keysym -4 1' CAPS (ASCII/DIN) key (x128)
+# 'keysym -5 n' joyport keypad, key n (not supported in x128)
+#
+# Joystick direction values:
+# 0      Fire
+# 1      South/West
+# 2      South
+# 3      South/East
+# 4      West
+# 5      East
+# 6      North/West
+# 7      North
+# 8      North/East
+#
+# Joyport keypad key layout:
+# --------------------------
+# |  0 |  1 |  2 |  3 |  4 |
+# --------------------------
+# |  5 |  6 |  7 |  8 |  9 |
+# --------------------------
+# | 10 | 11 | 12 | 13 | 14 |
+# --------------------------
+# | 15 | 16 | 17 | 18 | 19 |
+# --------------------------
+#
+# When a bigger spaced key is used,
+# it uses the upper left most key value.
+
+# Hungarian positional map for the C64, the SCPU64, and the C64DTV
+#
+# The keys are where they are on the C64: @ * next to P, : ; = next to L.
+# Taken from osx_pos.vkm of the Cocoa version of VICE 3.1.
+# F12 is RESTORE and doesn't open the menu.
+
+!CLEAR
+!POSITION
+!LSHIFT 1 7
+!RSHIFT 6 4
+!VSHIFT RSHIFT
+!LCBM 7 5
+!VCBM LCBM
+!LCTRL 7 2
+!VCTRL LCTRL
+
+97 1 2 8          /*            A -> A            */
+115 1 5 8          /*            S -> S            */
+100 2 2 8          /*            D -> D            */
+102 2 5 8          /*            F -> F            */
+104 3 5 8          /*            H -> H            */
+103 3 2 8          /*            G -> G            */
+122 1 4 8          /*            Y -> Z            */
+120 2 7 8          /*            X -> X            */
+99 2 4 8          /*            C -> C            */
+118 3 7 8          /*            V -> V            */
+167 7 1 8          /*            ^ -> Left Arrow   */
+98 3 4 8          /*            B -> B            */
+113 7 6 8          /*            Q -> Q            */
+119 1 1 8          /*            W -> W            */
+101 1 6 8          /*            E -> E            */
+114 2 1 8          /*            R -> R            */
+121 3 1 8          /*            Z -> Y            */
+116 2 6 8          /*            T -> T            */
+49 7 0 8          /*            1 -> 1            */
+50 7 3 8          /*            2 -> 2            */
+51 1 0 8          /*            3 -> 3            */
+52 1 3 8          /*            4 -> 4            */
+54 2 3 8          /*            6 -> 6            */
+53 2 0 8          /*            5 -> 5            */
+61 5 3 8          /*            ` -> Minus        */
+57 4 0 8          /*            9 -> 9            */
+55 3 0 8          /*            7 -> 7            */
+45 5 0 8          /*          \ss -> Plus         */
+56 3 3 8          /*            8 -> 8            */
+48 4 3 8          /*            0 -> 0            */
+93 6 1 8          /*         Plus -> *            */
+111 4 6 8          /*            O -> O            */
+117 3 6 8          /*            U -> U            */
+91 5 6 8          /*           "U -> @            */
+105 4 1 8          /*            I -> I            */
+112 5 1 8          /*            P -> P            */
+13 0 1 8          /*       Return -> Return       */
+108 5 2 8          /*            L -> L            */
+106 4 2 8          /*            J -> J            */
+39 6 2 8          /*           "A -> ;            */
+107 4 5 8          /*            K -> K            */
+59 5 5 8          /*           "O -> :            */
+92 6 5 8          /*         Hash -> =            */
+44 5 7 8          /*            , -> ,            */
+47 6 7 8          /*        Minus -> /            */
+110 4 7 8          /*            N -> N            */
+109 4 4 8          /*            M -> M            */
+46 5 4 8          /*            . -> .            */
+9 7 2 16384      /*          TAB -> Ctrl         */
+32 7 4 8          /*        Space -> Space        */
+96 7 1 8          /*     Backtick -> Left Arrow   */
+8 0 0 8          /*    Backspace -> Del          */
+27 7 7 8          /*          ESC -> Run/Stop     */
+304 1 7 2          /*   Left Shift -> Left Shift   */
+308 7 5 8192       /*     Left Alt -> CBM          */
+306 7 2 16384      /*    Left Ctrl -> CBM          */
+303 6 4 4          /*  Right Shift -> Right Shift  */
+286 0 6 8          /*           F5 -> F5           */
+287 0 6 1          /*           F6 -> F6           */
+288 0 3 8          /*           F7 -> F7           */
+284 0 5 8          /*           F3 -> F3           */
+289 0 3 1          /*           F8 -> F8           */
+290 6 0 8          /*           F9 -> Pound        */
+292 6 3 8          /*          F11 -> CLR/HOME     */
+291 6 6 8          /*          F10 -> Up Arrow     */
+293 -3 0            /*          F12 -> RESTORE      */
+278 6 3 8          /*         Home -> CLR/HOME     */
+280 6 6 8          /*         PgUp -> Up Arrow     */
+127 0 0 8          /*          Del -> Del          */
+285 0 5 1          /*           F4 -> F4           */
+283 0 4 1          /*           F2 -> F2           */
+281 6 0 8          /*       PgDown -> Pound        */
+282 0 4 8          /*           F1 -> F1           */
+276 0 2 1          /*         Left -> CRSR LEFT    */
+275 0 2 8          /*        Right -> CRSR RIGHT   */
+274 0 7 8          /*         Down -> CRSR DOWN    */
+273 0 7 1          /*           Up -> CRSR UP      */
+12 -5 0            /* Numpad Clear -> keypad x0    */
+263 -5 1            /*     Numpad 7 -> keypad 7     */
+264 -5 2            /*     Numpad 8 -> keypad 8     */
+265 -5 3            /*     Numpad 9 -> keypad 9     */
+267 -5 4            /*     Numpad / -> keypad /     */
+294 -5 5            /*          F13 -> keypad x1    */
+260 -5 6            /*     Numpad 4 -> keypad 4     */
+261 -5 7            /*     Numpad 5 -> keypad 5     */
+262 -5 8            /*     Numpad 6 -> keypad 6     */
+268 -5 9            /*     Numpad * -> keypad *     */
+295 -5 10            /*          F14 -> keypad x2    */
+257 -5 11            /*     Numpad 1 -> keypad 1     */
+258 -5 12            /*     Numpad 2 -> keypad 2     */
+259 -5 13            /*     Numpad 3 -> keypad 3     */
+269 -5 14            /*     Numpad - -> keypad -     */
+296 -5 15            /*          F15 -> keypad x3    */
+256 -5 16            /*     Numpad 0 -> keypad 0     */
+266 -5 17            /*     Numpad . -> keypad .     */
+271 -5 18            /* Numpad Enter -> keypad enter */
+270 -5 19            /*     Numpad + -> keypad +     */
+# F12 can be hard to reach on a MacBook, so End is RESTORE too
+279 -3 1            /*          End -> RESTORE      */

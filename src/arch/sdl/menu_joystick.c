@@ -412,7 +412,12 @@ static UI_MENU_CALLBACK(custom_keyset_callback)
         e = sdl_ui_poll_event("key", (const char *)param, -1, 0, 1, 1, 5);
 
         if (e.type == SDL_KEYDOWN) {
+#ifdef VICE_COCOA_UI
+            resources_set_int((const char *)param,
+                              (int)sdlkbd_by_position(SDL2x_to_SDL1x_Keys(e.key.keysym.sym), e.key.keysym.scancode));
+#else
             resources_set_int((const char *)param, (int)SDL2x_to_SDL1x_Keys(e.key.keysym.sym));
+#endif
         }
     } else {
         return SDL_GetKeyName(SDL1x_to_SDL2x_Keys(previous));
