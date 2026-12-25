@@ -182,6 +182,12 @@ void  cu_hotkeys_default(void);
 /* ---- implemented by the AppKit side -------------------------------- */
 
 void  co_show_manual(void);
+/* VSID: the event loop, calls "poll" regularly */
+void  co_run_loop(void (*poll)(void));
+/* these release the emulation for a moment, if it has its own thread */
+void  cu_yield_begin(void);
+void  cu_yield_end(void);
+
 void  co_ui_ready(void);            /* menu tree and actions are available */
 extern void (*co_ready_hook)(void); /* called at the end of it, for the window of VSID */
 void  co_state_changed(void);       /* refresh open settings window */

@@ -72,6 +72,7 @@
 #include "videoarch.h"
 #include "vkbd.h"
 #include "vsidui_sdl.h"
+#include "mainlock.h"
 #include "vsync.h"
 #ifdef VICE_COCOA_UI
 #include "cocoa_bridge.h"
@@ -1002,6 +1003,13 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
 #define CANVAS_DST NULL
 #endif
 
+#ifdef VICE_COCOA_UI
+    /* Nothing of it is seen, and it's called by the thread of the emulation. */
+    if (machine_class == VICE_MACHINE_VSID) {
+        return;
+    }
+#endif
+
     /* If the canvas isn't initialized, skip this */
     if ((canvas == NULL) || (canvas->screen == NULL)) {
         return;
@@ -1267,6 +1275,11 @@ static void sdl_correct_logical_and_minimum_size(void)
 void video_canvas_resize(struct video_canvas_s *canvas, char resize_canvas)
 {
     unsigned int width, height;
+#ifdef VICE_COCOA_UI
+    if (mainlock_is_threaded()) {
+        return;
+    }
+#endif
     if (!(canvas && canvas->container && canvas->draw_buffer && canvas->videoconfig && canvas->fullscreenconfig)) {
         return;
     }

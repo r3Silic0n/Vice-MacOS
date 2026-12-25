@@ -38,6 +38,7 @@
 #include "uimenu.h"
 #include "uistatusbar.h"
 #include "vsync.h"
+#include "mainlock.h"
 
 /* ----------------------------------------------------------------- */
 /* ui.h */
@@ -47,6 +48,10 @@ static int is_paused = 0;
 bool ui_pause_loop_iteration(void)
 {
 #ifdef VICE_COCOA_UI
+    if (mainlock_is_threaded()) {
+        mainlock_yield_and_sleep(tick_per_second() / 100);
+        return is_paused;
+    }
     uistatusbar_paused();
 #endif
     ui_dispatch_events();

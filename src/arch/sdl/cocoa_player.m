@@ -29,6 +29,7 @@
 
 #define ROWS_TYPE @"VICEPlaylistRows"
 #define MAX_TUNES 256
+#define TICK 0.033              /* seconds */
 
 static NSString *timeText(int seconds)
 {
@@ -133,7 +134,7 @@ static NSString *headerText(const unsigned char *data)
     if ([headerText(data + 0x16) length] > 0) {
         [track setTitle:headerText(data + 0x16)];
     }
-    [track setAuthor:headerText(data + 0x36)];
+    [track setAuthor:[headerText(data + 0x36) isEqualToString:@"<?>"] ? @"Unknown author" : headerText(data + 0x36)];
     [track setReleased:headerText(data + 0x56)];
     if (track->version >= 2 && track->version < 5) {
         int flags = word(data + 0x76);
@@ -167,7 +168,7 @@ static NSString *headerText(const unsigned char *data)
 
 - (NSString *)lineText
 {
-    return [[self author] length] > 0 ? [NSString stringWithFormat:@"%@ \u2013 %@", [self title], [self author]] : [self title];
+    return [[self author] length] > 0 && ![[self author] isEqualToString:@"Unknown author"] ? [NSString stringWithFormat:@"%@ \u2013 %@", [self title], [self author]] : [self title];
 }
 
 @end
@@ -201,7 +202,7 @@ static NSString *headerText(const unsigned char *data)
 
 - (void)update:(BOOL)playing
 {
-    const double dt = 0.02;
+    const double dt = TICK;
     double target[3];
     short scope[CU_VSID_SCOPE];
     int i, start = 0;
@@ -231,7 +232,7 @@ static NSString *headerText(const unsigned char *data)
     }
     memcpy(ghost, shown, sizeof ghost);
     for (i = 0; i < 512; i++) {
-        shown[i] += ((playing ? scope[start + i] : 0) - shown[i]) * 0.55f;
+        shown[i] += ((playing ? scope[start + i] : 0) - shown[i]) * 0.7f;
     }
     [self setNeedsDisplay:YES];
 }
@@ -350,6 +351,27 @@ static void drawTrace(const float *data, NSRect rect, NSColor *ink, CGFloat widt
 
 @end
 
+/* shows the chosen SID, and VICE's own SID menu when it's clicked */
+@interface CUSidPopup : NSPopUpButton
+@end
+
+@implementation CUSidPopup
+
+- (void)mouseDown:(NSEvent *)event
+{
+    NSMenu *menu = CUSidMenu();
+    NSMenuItem *chosen = nil;
+
+    for (NSMenuItem *item in [menu itemArray]) {
+        if ([item state] == NSControlStateValueOn && chosen == nil) {
+            chosen = item;
+        }
+    }
+    [menu popUpMenuPositioningItem:chosen atLocation:NSMakePoint(NSMinX([self bounds]), NSMidY([self bounds]) - 10) inView:self];
+}
+
+@end
+
 /* files and folders can be dropped everywhere */
 @interface CUPlayerView : NSView
 @property (assign) CUPlayer *player;
@@ -452,10 +474,11 @@ static CUPlayer *player = nil;
     CUSeekSlider *seek, *miniSeek;
     CULiveSlider *volume, *miniVolume;
     NSButton *previousButton, *playButton, *stopButton, *nextButton, *forwardButton, *repeatButton;
-    NSPopUpButton *tunePopup, *chipPopup, *clockPopup;
-    NSButton *voiceSwitches[3], *filterSwitch, *filterButton;
+    NSPopUpButton *tunePopup, *sidPopup, *clockPopup;
+    NSButton *voiceSwitches[3], *filterSwitch, *levelsButton, *miniButton;
+    NSView *soundView;              /* voices and filter, in the pop-over */
 
-    NSPanel *mini;
+    CUWindow *mini;
     NSTextField *miniTitle, *miniAuthor, *miniTime, *miniTune;
     NSButton *miniPlay;
 
@@ -469,6 +492,9 @@ static CUPlayer *player = nil;
     int repeat;
     cu_vsid_t state;
     int shownSeconds, shownState, ticks;
+    int shownSource;                /* list that is shown, SOURCE_... */
+    NSPoint places[2];
+    NSIndexSet *selections[2];
     CUHvsc *hvsc;
     NSString *message;
     NSTimeInterval messageEnd;
@@ -486,6 +512,17 @@ static CUPlayer *player = nil;
     [[label cell] setLineBreakMode:NSLineBreakByTruncatingTail];
     [parent addSubview:label];
     return label;
+}
+
+/* the middle of what is seen of a control: the frames of buttons, menus and sliders have different margins */
+static void centre(CGFloat y, NSArray *views)
+{
+    for (NSView *each in views) {
+        NSRect frame = [each frame];
+
+        frame.origin.y += y - NSMidY([each alignmentRectForFrame:frame]);
+        [each setFrame:frame];
+    }
 }
 
 /* flat, like the buttons of a music player */
@@ -531,7 +568,7 @@ static CUPlayer *player = nil;
     return button;
 }
 
-- (NSButton *)check:(NSString *)title action:(SEL)action frame:(NSRect)frame mask:(NSUInteger)mask
+- (NSButton *)check:(NSString *)title action:(SEL)action frame:(NSRect)frame mask:(NSUInteger)mask to:(NSView *)parent
 {
     NSButton *button = [[NSButton alloc] initWithFrame:frame];
 
@@ -543,7 +580,7 @@ static CUPlayer *player = nil;
     [button setAction:action];
     [button setRefusesFirstResponder:YES];
     [button setAutoresizingMask:mask];
-    [view addSubview:button];
+    [parent addSubview:button];
     return button;
 }
 
@@ -682,7 +719,7 @@ static CUPlayer *player = nil;
     infoSid = [self info:@"SID" y:126 left:left width:width];
     infoHvsc = [self info:@"HVSC" y:144 left:left width:width];
 
-    scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(left, 170, width, height - 170 - 286)];
+    scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(left, 170, width, height - 170 - 284)];
     stil = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, width - 20, 100)];
     [scroll setHasVerticalScroller:YES];
     [scroll setBorderType:NSBezelBorder];
@@ -698,12 +735,12 @@ static CUPlayer *player = nil;
     [scroll setDocumentView:stil];
     [view addSubview:scroll];
 
-    y = height - 276;
+    y = height - 274;
     meter = [[CUMeter alloc] initWithFrame:NSMakeRect(left, y, width, 130)];
     [meter setAutoresizingMask:wideLow];
     [view addSubview:meter];
 
-    y += 138;
+    y = height - 134;
     seek = [[CUSeekSlider alloc] initWithFrame:NSMakeRect(left, y, width - 104, 20)];
     [seek setMinValue:0];
     [seek setEnabled:NO];
@@ -715,47 +752,61 @@ static CUPlayer *player = nil;
                       frame:NSMakeRect(left + width - 98, y + 2, 98, 16) mask:right to:view];
     [timeLabel setAlignment:NSTextAlignmentRight];
 
-    y += 26;
+    centre(height - 124, [NSArray arrayWithObjects:seek, timeLabel, nil]);
+
+    y = height - 106;
     x = left - 4;
     previousButton = [self icon:@"backward.end.fill" letter:@"|\u25c0" tip:@"Previous" action:@selector(previous:)
-                          frame:NSMakeRect(x, y + 4, 32, 28) mask:low to:view];
+                          frame:NSMakeRect(x, y, 32, 28) mask:low to:view];
     playButton = [self icon:@"play.fill" letter:@"\u25b6" tip:@"Play" action:@selector(playPause:)
                       frame:NSMakeRect(x + 34, y, 40, 36) mask:low to:view];
     stopButton = [self icon:@"stop.fill" letter:@"\u25a0" tip:@"Stop" action:@selector(stop:)
-                      frame:NSMakeRect(x + 76, y + 4, 32, 28) mask:low to:view];
+                      frame:NSMakeRect(x + 76, y, 32, 28) mask:low to:view];
     nextButton = [self icon:@"forward.end.fill" letter:@"\u25b6|" tip:@"Next" action:@selector(next:)
-                      frame:NSMakeRect(x + 110, y + 4, 32, 28) mask:low to:view];
+                      frame:NSMakeRect(x + 110, y, 32, 28) mask:low to:view];
     forwardButton = [self icon:@"forward.fill" letter:@"\u25b6\u25b6" tip:@"Fast forward" action:@selector(forward:)
-                         frame:NSMakeRect(x + 148, y + 4, 32, 28) mask:low to:view];
+                         frame:NSMakeRect(x + 148, y, 32, 28) mask:low to:view];
     repeatButton = [self icon:@"repeat" letter:@"\u21ba" tip:@"Repeat: off" action:@selector(repeatChanged:)
-                        frame:NSMakeRect(x + 186, y + 4, 32, 28) mask:low to:view];
-    tunePopup = [self popup:[NSArray array] action:@selector(tunePicked:) frame:NSMakeRect(x + 228, y + 5, 122, 26) mask:low];
+                        frame:NSMakeRect(x + 186, y, 32, 28) mask:low to:view];
+    tunePopup = [self popup:[NSArray array] action:@selector(tunePicked:) frame:NSMakeRect(x + 228, y, 122, 26) mask:low];
     x = left + width;
-    [self icon:@"pip.enter" letter:@"Mini" tip:@"Mini player, stays in front of other windows" action:@selector(showMini:)
-         frame:NSMakeRect(x - 34, y + 4, 34, 28) mask:right to:view];
-    volume = [[CULiveSlider alloc] initWithFrame:NSMakeRect(x - 144, y + 8, 104, 20)];
+    miniButton = [self icon:@"pip.enter" letter:@"Mini" tip:@"Mini player, stays in front of other windows" action:@selector(showMini:)
+                      frame:NSMakeRect(x - 30, y, 34, 28) mask:right to:view];
+    volume = [[CULiveSlider alloc] initWithFrame:NSMakeRect(x - 144, y, 104, 20)];
     [volume setMaxValue:100];
     [volume setToolTip:@"Volume"];
     [volume setTarget:self];
     [volume setAction:@selector(volumeMoved:)];
     [volume setAutoresizingMask:right];
     [view addSubview:volume];
+    centre(height - 90, [NSArray arrayWithObjects:previousButton, playButton, stopButton, nextButton, forwardButton, repeatButton,
+                         tunePopup, volume, miniButton, nil]);
 
-    y += 40;
-    x = left;
-    chipPopup = [self popup:[NSArray arrayWithObjects:@"6581", @"8580", @"8580 + digi boost", nil] action:@selector(chipPicked:)
-                      frame:NSMakeRect(x - 2, y, 96, 26) mask:low];
-    [chipPopup setToolTip:@"SID chip. The next tune sets it again, except with Tune > Override PSID settings"];
+    y = height - 68;
+    sidPopup = [[CUSidPopup alloc] initWithFrame:NSMakeRect(left - 2, y, 226, 26) pullsDown:NO];
+    [sidPopup addItemWithTitle:@"SID"];
+    [sidPopup setFont:[NSFont systemFontOfSize:12]];
+    [sidPopup setRefusesFirstResponder:YES];
+    [sidPopup setAutoresizingMask:low];
+    [sidPopup setToolTip:@"SID chip, emulation and settings"];
+    [view addSubview:sidPopup];
     clockPopup = [self popup:[NSArray arrayWithObjects:@"PAL", @"NTSC", nil] action:@selector(clockPicked:)
-                       frame:NSMakeRect(x + 98, y, 82, 26) mask:low];
+                       frame:NSMakeRect(left + 228, y, 82, 26) mask:low];
+    levelsButton = [self icon:@"slider.horizontal.3" letter:@"\u2026" tip:@"Voices, filter and volume" action:@selector(showLevels:)
+                        frame:NSMakeRect(left + width - 30, y, 34, 26) mask:right to:view];
+    /* the same line as the buttons below the list */
+    centre(height - 54, [NSArray arrayWithObjects:sidPopup, clockPopup, levelsButton, addButton, removeButton, openButton, saveButton,
+                         addFromHvsc, collection, nil]);
+
+    /* in the pop-over */
+    soundView = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 330, 58)];
+    [[self label:@"Voices" font:[NSFont systemFontOfSize:12] frame:NSMakeRect(14, 32, 100, 17) mask:0 to:soundView]
+        setToolTip:@"Which of the three voices are heard"];
     for (i = 0; i < 3; i++) {
-        voiceSwitches[i] = [self check:[NSString stringWithFormat:@"V%d", i + 1] action:@selector(voiceSwitched:)
-                                 frame:NSMakeRect(x + 192 + i * 46, y + 4, 46, 18) mask:low];
-        [voiceSwitches[i] setToolTip:[NSString stringWithFormat:@"Voice %d", i + 1]];
+        voiceSwitches[i] = [self check:[NSString stringWithFormat:@"%d", i + 1] action:@selector(voiceSwitched:)
+                                 frame:NSMakeRect(122 + i * 50, 31, 46, 18) mask:0 to:soundView];
     }
-    filterSwitch = [self check:@"Filter" action:@selector(filterSwitched:) frame:NSMakeRect(x + 336, y + 4, 62, 18) mask:low];
-    filterButton = [self icon:@"slider.horizontal.3" letter:@"\u2026" tip:@"Volume and sound filter" action:@selector(showLevels:)
-                        frame:NSMakeRect(x + 398, y, 30, 26) mask:low to:view];
+    filterSwitch = [self check:@"SID filter" action:@selector(filterSwitched:) frame:NSMakeRect(122, 7, 180, 18) mask:0 to:soundView];
 
     statusLabel = [self label:@"" font:[NSFont systemFontOfSize:11] frame:NSMakeRect(left, height - 26, width, 15) mask:wideLow to:view];
     [statusLabel setTextColor:[NSColor secondaryLabelColor]];
@@ -767,7 +818,7 @@ static CUPlayer *player = nil;
     const NSUInteger fixed = NSViewMaxXMargin | NSViewMaxYMargin;
 
     [content setPlayer:self];
-    mini = [[NSPanel alloc] initWithContentRect:[content frame]
+    mini = [[CUWindow alloc] initWithContentRect:[content frame]
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     [mini setReleasedWhenClosed:NO];
     [mini setTitle:@"VSID"];
@@ -857,7 +908,9 @@ static CUPlayer *player = nil;
         [self describe:nil tune:0];
         [window makeKeyAndOrderFront:nil];
         [window makeFirstResponder:table];
-        [NSTimer scheduledTimerWithTimeInterval:0.02 target:self selector:@selector(tick:) userInfo:nil repeats:YES];
+        /* it goes on while a menu is open */
+        [[NSRunLoop currentRunLoop] addTimer:[NSTimer timerWithTimeInterval:TICK target:self selector:@selector(tick:)
+                                                                  userInfo:nil repeats:YES] forMode:NSRunLoopCommonModes];
     }
     return self;
 }
@@ -963,15 +1016,32 @@ static CUPlayer *player = nil;
 
 - (void)showOptions
 {
-    int model = cu_vsid_option("SidModel"), sound = cu_vsid_option("SoundVolume");
+    int sound = cu_vsid_option("SoundVolume"), clock = cu_vsid_option("MachineVideoStandard");
+    int filter = cu_vsid_option("SidFilters") ? NSControlStateValueOn : NSControlStateValueOff;
+    NSString *sid = CUSidName();
 
-    if (model >= 0 && model < [chipPopup numberOfItems] && model != [chipPopup indexOfSelectedItem]) {
-        [chipPopup selectItemAtIndex:model];
+    /* only what has changed, everything else would be drawn again */
+    clock = clock == 2 || clock == 3;
+    if (![sid isEqualToString:[[sidPopup itemAtIndex:0] title]]) {
+        [[sidPopup itemAtIndex:0] setTitle:sid];
+        [sidPopup synchronizeTitleAndSelectedItem];
     }
-    [clockPopup selectItemAtIndex:cu_vsid_option("MachineVideoStandard") == 2 || cu_vsid_option("MachineVideoStandard") == 3];
-    [filterSwitch setState:cu_vsid_option("SidFilters") ? NSControlStateValueOn : NSControlStateValueOff];
-    [volume setIntValue:sound];
-    [miniVolume setIntValue:sound];
+    if ([clockPopup indexOfSelectedItem] != clock) {
+        [clockPopup selectItemAtIndex:clock];
+    }
+    if ([filterSwitch state] != filter) {
+        [filterSwitch setState:filter];
+    }
+    if ([volume intValue] != sound) {
+        [volume setIntValue:sound];
+        [miniVolume setIntValue:sound];
+    }
+}
+
+/* not hidden by other windows */
+- (BOOL)isSeen:(NSWindow *)which
+{
+    return [which isVisible] && ([which occlusionState] & NSWindowOcclusionStateVisible) != 0;
 }
 
 - (void)tick:(NSTimer *)unused
@@ -1000,7 +1070,7 @@ static CUPlayer *player = nil;
         [self showState];
         [table reloadData];
     }
-    if (ticks++ % 10 == 0) {
+    if (ticks++ % 8 == 0) {
         [self showOptions];
         [hvsc poll];
         if (volumeMoved > 0 && [NSDate timeIntervalSinceReferenceDate] > volumeMoved + 1) {
@@ -1013,10 +1083,10 @@ static CUPlayer *player = nil;
             [self showState];
         }
     }
-    if ([window isVisible]) {
+    if ([self isSeen:window]) {
         [meter update:state.state != CU_VSID_STOPPED && state.state != CU_VSID_PAUSED];
     }
-    if ([mini isVisible]) {
+    if ([self isSeen:mini]) {
         [miniMeter update:state.state != CU_VSID_STOPPED && state.state != CU_VSID_PAUSED];
     }
 
@@ -1201,11 +1271,6 @@ static CUPlayer *player = nil;
     [miniVolume setIntValue:[sender intValue]];
 }
 
-- (void)chipPicked:(NSPopUpButton *)sender
-{
-    cu_vsid_set_option("SidModel", (int)[sender indexOfSelectedItem]);
-}
-
 - (void)clockPicked:(NSPopUpButton *)sender
 {
     cu_vsid_set_option("MachineVideoStandard", (int)[sender indexOfSelectedItem] + 1);
@@ -1228,6 +1293,7 @@ static CUPlayer *player = nil;
 
 - (void)showLevels:(NSButton *)sender
 {
+    CULevelsTop = soundView;
     CUShowLevels(sender, CU_LEVELS_SOUND);
 }
 
@@ -1280,9 +1346,32 @@ static CUPlayer *player = nil;
     }
 }
 
+/* each of the two lists keeps its place and selection */
+- (void)keepPlace
+{
+    places[shownSource] = [[tableScroll contentView] bounds].origin;
+    selections[shownSource] = [table selectedRowIndexes];
+}
+
+- (void)restorePlace
+{
+    NSIndexSet *rows = selections[shownSource];
+
+    if ([rows count] > 0 && [rows lastIndex] < [[self shownList] count]) {
+        [table selectRowIndexes:rows byExtendingSelection:NO];
+    } else {
+        [table deselectAll:nil];
+    }
+    [[tableScroll contentView] scrollToPoint:places[shownSource]];
+    [tableScroll reflectScrolledClipView:[tableScroll contentView]];
+}
+
 - (void)sourceChanged:(id)sender
 {
-    [table deselectAll:nil];
+    if (shownSource != [source selectedSegment]) {
+        [self keepPlace];
+        shownSource = (int)[source selectedSegment];
+    }
     if ([source selectedSegment] == SOURCE_HVSC && [hvsc available] && folderPath == nil) {
         NSString *last = [[NSUserDefaults standardUserDefaults] stringForKey:@"VSIDFolder"];
         BOOL isDir = NO;
@@ -1291,6 +1380,7 @@ static CUPlayer *player = nil;
             && [[NSFileManager defaultManager] fileExistsAtPath:last isDirectory:&isDir] && isDir ? last : [hvsc root] select:nil];
     }
     [self updateList];
+    [self restorePlace];
 }
 
 - (void)showFolder:(NSString *)path select:(NSString *)wanted
@@ -1583,7 +1673,7 @@ static CUPlayer *player = nil;
     CUTrack *first = [self add:paths];
 
     [source setSelectedSegment:SOURCE_PLAYLIST];
-    [self updateList];
+    [self sourceChanged:nil];
     if (first != nil && state.state == CU_VSID_STOPPED) {
         [self play:first in:playlist];
     }
@@ -1751,6 +1841,8 @@ static CUPlayer *player = nil;
     }
     folderPath = nil;
     folder = [NSArray array];
+    places[SOURCE_HVSC] = NSZeroPoint;
+    selections[SOURCE_HVSC] = nil;
     [self sourceChanged:nil];
 }
 

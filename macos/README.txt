@@ -1,5 +1,5 @@
 VICE 3.11 - native macOS (Aqua) version for Apple Silicon
-r3Silic0n, 2026-12-25
+r3Silic0n, 2026-12-26
 
 Requires macOS 11 or later on an Apple Silicon Mac. Nothing else has to be
 installed: SDL2 and libpng are built in, each application carries its own ROMs.
@@ -35,6 +35,11 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-26  VSID: the hidden picture is no longer drawn, and the music has a thread of its
+            own, so that menus, dialogs and scrolling don't stop it. The SID menu has all
+            engines, models and other SID settings of VICE. Voices and filter are in the
+            pop-over of the slider button, the controls are in line, and the playlist and
+            the HVSC list keep their places. Looking up songs in HVSC is much faster.
 2026-12-25  Fliplists for every drive, and for the second drive of dual drives. In the
             menu of the drives in the status bar: next and previous disk, the list itself
             with the attached disk marked, add several disk images at once, remove, clear,

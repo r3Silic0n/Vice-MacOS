@@ -24,6 +24,7 @@
 
 #include <math.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,7 @@
 #include "lib.h"
 #include "machine.h"
 #include "maincpu.h"
+#include "mainlock.h"
 #include "psid.h"
 #include "resources.h"
 #include "sid.h"
@@ -139,7 +141,7 @@ static uint8_t store_hook(uint16_t addr, uint8_t byte, int chip)
     return masked(voice, reg, byte);
 }
 
-void cu_vsid_mute(int bits)
+static void do_mute(int bits)
 {
     int chip, voice, reg;
 
@@ -153,7 +155,14 @@ void cu_vsid_mute(int bits)
     }
 }
 
-void cu_vsid_levels(double *levels)
+void cu_vsid_mute(int bits)
+{
+    mainlock_obtain();
+    do_mute(bits);
+    mainlock_release();
+}
+
+static void do_levels(double *levels)
 {
     int voice;
 
@@ -163,6 +172,13 @@ void cu_vsid_levels(double *levels)
         advance_voice(v);
         levels[voice] = now.state == CU_VSID_STOPPED || (muted & (1 << voice)) || (v->reg[4] & 0xf0) == 0 ? 0 : v->level;
     }
+}
+
+void cu_vsid_levels(double *levels)
+{
+    mainlock_obtain();
+    do_levels(levels);
+    mainlock_release();
 }
 
 /* ------------------------------------------------------------------ */
@@ -186,13 +202,20 @@ static void tap(const int16_t *samples, int frames, int channels)
     }
 }
 
-void cu_vsid_scope(short *out)
+static void do_scope(short *out)
 {
     int i;
 
     for (i = 0; i < CU_VSID_SCOPE; i++) {
         out[i] = scope[(scope_pos + i) % CU_VSID_SCOPE];
     }
+}
+
+void cu_vsid_scope(short *out)
+{
+    mainlock_obtain();
+    do_scope(out);
+    mainlock_release();
 }
 
 /* ------------------------------------------------------------------ */
@@ -239,7 +262,7 @@ static void start(int tune)
     now.state = CU_VSID_PLAYING;
 }
 
-int cu_vsid_load(const char *path)
+static int do_load(const char *path)
 {
     if (machine_autodetect_psid(path) < 0) {
         lib_free(loaded);
@@ -253,7 +276,17 @@ int cu_vsid_load(const char *path)
     return 1;
 }
 
-void cu_vsid_play(int tune)
+int cu_vsid_load(const char *path)
+{
+    int result;
+
+    mainlock_obtain();
+    result = do_load(path);
+    mainlock_release();
+    return result;
+}
+
+static void do_play(int tune)
 {
     if (now.path[0] == 0) {
         return;
@@ -268,7 +301,14 @@ void cu_vsid_play(int tune)
     now.tune = sdl_vsid_current_tune = tune;
 }
 
-void cu_vsid_stop(void)
+void cu_vsid_play(int tune)
+{
+    mainlock_obtain();
+    do_play(tune);
+    mainlock_release();
+}
+
+static void do_stop(void)
 {
     if (now.state == CU_VSID_STOPPED) {
         return;
@@ -284,14 +324,28 @@ void cu_vsid_stop(void)
     now.state = CU_VSID_STOPPED;
 }
 
-void cu_vsid_pause(void)
+void cu_vsid_stop(void)
+{
+    mainlock_obtain();
+    do_stop();
+    mainlock_release();
+}
+
+static void do_pause(void)
 {
     if (now.state != CU_VSID_STOPPED) {
         ui_pause_toggle();
     }
 }
 
-void cu_vsid_forward(int on)
+void cu_vsid_pause(void)
+{
+    mainlock_obtain();
+    do_pause();
+    mainlock_release();
+}
+
+static void do_forward(int on)
 {
     normal_speed();
     ui_pause_disable();
@@ -300,8 +354,15 @@ void cu_vsid_forward(int on)
     }
 }
 
+void cu_vsid_forward(int on)
+{
+    mainlock_obtain();
+    do_forward(on);
+    mainlock_release();
+}
+
 /* the emulation can only go forward, without sound but as fast as it can */
-void cu_vsid_seek(int seconds)
+static void do_seek(int seconds)
 {
     int target = seconds * 10;
 
@@ -318,7 +379,14 @@ void cu_vsid_seek(int seconds)
     }
 }
 
-void cu_vsid_get(cu_vsid_t *out)
+void cu_vsid_seek(int seconds)
+{
+    mainlock_obtain();
+    do_seek(seconds);
+    mainlock_release();
+}
+
+static void do_get(cu_vsid_t *out)
 {
     int speed = 100;
 
@@ -335,6 +403,13 @@ void cu_vsid_get(cu_vsid_t *out)
     }
     now.starting = starting;
     *out = now;
+}
+
+void cu_vsid_get(cu_vsid_t *out)
+{
+    mainlock_obtain();
+    do_get(out);
+    mainlock_release();
 }
 
 /* ---- called by the UI functions of VSID ---- */
@@ -381,6 +456,82 @@ void cocoa_vsid_init(void)
 static char *lengths_text = NULL;
 static char *stil_text = NULL;
 
+/* to find a line without reading megabytes for each file of the list */
+typedef struct {
+    uint64_t    key;
+    const char *line;
+} index_t;
+
+typedef struct {
+    index_t *entries;
+    size_t   count, size;
+} table_t;
+
+static table_t lengths_index, stil_index;
+
+static uint64_t key_of(const char *text, size_t length)
+{
+    uint64_t key = 14695981039346656037ULL;     /* FNV-1a */
+
+    while (length-- > 0) {
+        key = (key ^ (unsigned char)*text++) * 1099511628211ULL;
+    }
+    return key;
+}
+
+static int compare_keys(const void *a, const void *b)
+{
+    uint64_t x = ((const index_t *)a)->key, y = ((const index_t *)b)->key;
+
+    return x < y ? -1 : x > y;
+}
+
+static void index_add(table_t *table, const char *line, size_t length)
+{
+    if (table->count == table->size) {
+        table->size = table->size > 0 ? table->size * 2 : 4096;
+        table->entries = lib_realloc(table->entries, table->size * sizeof(index_t));
+    }
+    table->entries[table->count].key = key_of(line, length);
+    table->entries[table->count++].line = line;
+}
+
+static const char *index_find(const table_t *table, const char *text)
+{
+    size_t length = strlen(text);
+    index_t wanted, *found;
+
+    if (table->count == 0) {
+        return NULL;
+    }
+    wanted.key = key_of(text, length);
+    found = bsearch(&wanted, table->entries, table->count, sizeof(index_t), compare_keys);
+    return found != NULL && strncmp(found->line, text, length) == 0 ? found->line : NULL;
+}
+
+/* the lines with a checksum, or those with a path */
+static void index_build(table_t *table, const char *text, int paths)
+{
+    const char *line;
+
+    lib_free(table->entries);
+    memset(table, 0, sizeof *table);
+    for (line = text; line != NULL && *line != 0; line = strchr(line, '\n')) {
+        size_t length;
+
+        if (*line == '\n') {
+            line++;
+        }
+        length = strcspn(line, "\n");
+        if (paths ? line[0] == '/' : length > 33 && line[32] == '=') {
+            index_add(table, line, paths ? length : 32);
+        }
+    }
+    if (table->count > 0) {
+        qsort(table->entries, table->count, sizeof(index_t), compare_keys);
+    }
+}
+
 /* with a line feed before the first line, and without carriage returns */
 static char *read_text(const char *folder, const char *name)
 {
@@ -416,11 +567,12 @@ int cu_hvsc_open(const char *folder)
     lib_free(lengths_text);
     lib_free(stil_text);
     lengths_text = stil_text = NULL;
-    if (folder == NULL || folder[0] == 0) {
-        return 0;
+    if (folder != NULL && folder[0] != 0) {
+        lengths_text = read_text(folder, "Songlengths.md5");
+        stil_text = read_text(folder, "STIL.txt");
     }
-    lengths_text = read_text(folder, "Songlengths.md5");
-    stil_text = read_text(folder, "STIL.txt");
+    index_build(&lengths_index, lengths_text, 0);
+    index_build(&stil_index, stil_text, 1);
     return lengths_text != NULL;
 }
 
@@ -442,7 +594,7 @@ static int parse_length(const char *text)
 
 int cu_hvsc_find(const char *sid, char *path, size_t size, int *lengths, int max)
 {
-    char key[40], digest[40];
+    char digest[40];
     const char *found, *start_of, *p;
     int count = 0;
 
@@ -450,11 +602,11 @@ int cu_hvsc_find(const char *sid, char *path, size_t size, int *lengths, int max
     if (lengths_text == NULL || !hvsc_md5_digest(sid, digest)) {
         return 0;
     }
-    snprintf(key, sizeof key, "\n%s=", digest);
-    found = strstr(lengths_text, key);
+    found = index_find(&lengths_index, digest);
     if (found == NULL) {
         return 0;
     }
+    found--;                            /* the end of the line before it */
     /* the line before it has the path: "; /MUSICIANS/..." */
     for (start_of = found; start_of > lengths_text && start_of[-1] != '\n'; start_of--) {
     }
@@ -466,7 +618,7 @@ int cu_hvsc_find(const char *sid, char *path, size_t size, int *lengths, int max
             path[found - start_of] = 0;
         }
     }
-    p = found + strlen(key);
+    p = found + 1 + 33;
     while (*p != 0 && *p != '\n' && count < max) {
         lengths[count++] = parse_length(p);
         p += strcspn(p, " \n");
@@ -478,21 +630,20 @@ int cu_hvsc_find(const char *sid, char *path, size_t size, int *lengths, int max
 /* the general part and that of the tune, malloc()ed */
 char *cu_hvsc_stil(const char *path, int tune)
 {
-    char *key, *result, *out;
+    char *result, *out;
     const char *p, *end;
     int section = 0;
 
     if (stil_text == NULL || path[0] == 0) {
         return NULL;
     }
-    key = util_concat("\n", path, "\n", NULL);
-    p = strstr(stil_text, key);
-    if (p != NULL) {
-        p += strlen(key);
-    }
-    lib_free(key);
+    p = index_find(&stil_index, path);
     if (p == NULL) {
         return NULL;
+    }
+    p += strlen(path);
+    if (*p == '\n') {
+        p++;
     }
     for (end = p; *end != 0 && !(end[0] == '\n' && (end[1] == '\n' || end[1] == '/' || end[1] == '#')); end++) {
     }
@@ -523,7 +674,7 @@ char *cu_hvsc_stil(const char *path, int tune)
 
 /* ------------------------------------------------------------------ */
 
-int cu_vsid_option(const char *resource)
+static int do_option(const char *resource)
 {
     int value = 0;
 
@@ -531,8 +682,25 @@ int cu_vsid_option(const char *resource)
     return value;
 }
 
-void cu_vsid_set_option(const char *resource, int value)
+int cu_vsid_option(const char *resource)
+{
+    int result;
+
+    mainlock_obtain();
+    result = do_option(resource);
+    mainlock_release();
+    return result;
+}
+
+static void do_set_option(const char *resource, int value)
 {
     resources_set_int(resource, value);
     cu_settings_changed(1);
+}
+
+void cu_vsid_set_option(const char *resource, int value)
+{
+    mainlock_obtain();
+    do_set_option(resource, value);
+    mainlock_release();
 }

@@ -656,6 +656,104 @@ static void buildMenuBar(void)
 
 /* ------------------------------------------------------------------ */
 
+/* what is offered where the SID is chosen: the models, and below them everything else */
+static void *sidMenu(int *model)
+{
+    cu_item_t it;
+    int i = findEntry(cu_main_menu(), "SID settings", &it);
+
+    if (i < 0) {
+        return NULL;
+    }
+    *model = findEntry(it.submenu, "SID Model", &it);
+    findEntry(cu_main_menu(), "SID settings", &it);
+    return it.submenu;
+}
+
+NSMenu *CUSidMenu(void)
+{
+    int model = -1, i;
+    void *handle = sidMenu(&model);
+    NSMutableArray *others = [NSMutableArray array];
+    CUMenu *menu = makeMenu(@"SID");
+    cu_item_t it;
+
+    if (handle == NULL || model < 0) {
+        return menu;
+    }
+    for (i = 0; i < cu_count(handle); i++) {
+        if (i != model) {
+            [others addObject:[NSNumber numberWithInt:i]];
+        }
+    }
+    cu_get(handle, model, &it);
+    addSection(menu, it.submenu, nil);
+    addSection(menu, handle, others);
+    [controller menuNeedsUpdate:menu];
+    return menu;
+}
+
+NSString *CUSidName(void)
+{
+    int model = -1;
+    void *handle = sidMenu(&model);
+    cu_item_t it;
+
+    if (handle == NULL || model < 0) {
+        return @"SID";
+    }
+    cu_get(handle, model, &it);
+    return CUString(it.value);
+}
+
+/* ------------------------------------------------------------------ */
+
+@interface CUBlockRunner : NSObject
+@end
+
+@implementation CUBlockRunner
+
++ (void)run:(void (^)(void))block
+{
+    block();
+}
+
+@end
+
+void CUOnMain(void (^block)(void))
+{
+    if ([NSThread isMainThread]) {
+        block();
+        return;
+    }
+    /* the main thread may be waiting for the emulation */
+    cu_yield_begin();
+    [CUBlockRunner performSelectorOnMainThread:@selector(run:) withObject:[block copy] waitUntilDone:YES];
+    cu_yield_end();
+}
+
+void co_run_loop(void (*poll)(void))
+{
+    NSTimeInterval polled = 0;
+
+    for (;;) {
+        @autoreleasepool {
+            NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]
+                                                   inMode:NSDefaultRunLoopMode dequeue:YES];
+
+            if (event != nil) {
+                [NSApp sendEvent:event];
+            }
+            if ([NSDate timeIntervalSinceReferenceDate] - polled > 0.015) {
+                poll();
+                polled = [NSDate timeIntervalSinceReferenceDate];
+            }
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ */
+
 void co_show_manual(void)
 {
     @autoreleasepool {
@@ -696,6 +794,7 @@ void co_ui_ready(void)
 
 void co_state_changed(void)
 {
+    CU_MAIN(co_state_changed())
     @autoreleasepool {
         CURefreshSettings();
         CURefreshLevels();

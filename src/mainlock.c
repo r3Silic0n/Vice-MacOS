@@ -273,3 +273,140 @@ void mainlock_release(void)
 }
 
 #endif /* #ifdef USE_VICE_THREAD */
+
+#if !defined(USE_VICE_THREAD) && defined(VICE_COCOA_UI)
+
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+#include "log.h"
+#include "mainlock.h"
+
+/* held by whoever works with the state of the emulated machine */
+static pthread_mutex_t lock;
+static pthread_t emulator;
+static bool threaded = false;
+static atomic_int waiting;              /* the user interface wants the lock */
+static atomic_int stopping, stopped;
+static void (*emulation_main)(void);
+
+static bool in_emulator(void)
+{
+    return threaded && pthread_equal(pthread_self(), emulator);
+}
+
+bool mainlock_is_threaded(void)
+{
+    return threaded;
+}
+
+bool mainlock_is_vice_thread(void)
+{
+    return !threaded || in_emulator();
+}
+
+void mainlock_yield_begin(void)
+{
+    if (in_emulator()) {
+        pthread_mutex_unlock(&lock);
+    }
+}
+
+void mainlock_yield_end(void)
+{
+    if (in_emulator()) {
+        pthread_mutex_lock(&lock);
+        if (stopping) {
+            stopped = 1;
+            pthread_mutex_unlock(&lock);
+            for (;;) {
+                pause();
+            }
+        }
+    }
+}
+
+void mainlock_yield(void)
+{
+    if (in_emulator() && (waiting || stopping)) {
+        mainlock_yield_begin();
+        usleep(100);
+        mainlock_yield_end();
+    }
+}
+
+void mainlock_yield_and_sleep(tick_t ticks)
+{
+    mainlock_yield_begin();
+    tick_sleep(ticks);
+    mainlock_yield_end();
+}
+
+void mainlock_obtain(void)
+{
+    if (threaded) {
+        waiting++;
+        pthread_mutex_lock(&lock);
+        waiting--;
+    }
+}
+
+void mainlock_release(void)
+{
+    if (threaded) {
+        pthread_mutex_unlock(&lock);
+    }
+}
+
+static void *emulator_main(void *unused)
+{
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    pthread_mutex_lock(&lock);
+    emulation_main();
+    return NULL;
+}
+
+void mainlock_run(void (*emulation)(void), void (*user_interface)(void))
+{
+    pthread_mutexattr_t recursive;
+    pthread_attr_t attributes;
+
+    pthread_mutexattr_init(&recursive);
+    pthread_mutexattr_settype(&recursive, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&lock, &recursive);
+    pthread_attr_init(&attributes);
+    pthread_attr_setstacksize(&attributes, 8 * 1024 * 1024);
+
+    emulation_main = emulation;
+    pthread_mutex_lock(&lock);          /* it starts when all is set */
+    if (pthread_create(&emulator, &attributes, emulator_main, NULL) != 0) {
+        log_error(LOG_DEFAULT, "No thread for the emulation");
+        emulation();
+        return;
+    }
+    threaded = true;
+    pthread_mutex_unlock(&lock);
+    user_interface();
+}
+
+/* called with the lock held once */
+void mainlock_stop(void)
+{
+    int i;
+
+    if (!threaded || in_emulator()) {
+        return;
+    }
+    stopping = 1;
+    mainlock_release();
+    for (i = 0; i < 500 && !stopped; i++) {
+        usleep(1000);
+    }
+    mainlock_obtain();
+}
+
+#endif

@@ -130,6 +130,7 @@ static void redraw(void)
 - (void)refresh;
 @end
 
+NSView *CULevelsTop = nil;
 static CULevels *shownLevels = nil;
 static CULevels *closedLevels = nil;        /* keeps it until its window is gone */
 static NSTimeInterval levelsClosed = 0;
@@ -239,9 +240,14 @@ static int levelsClosedKind = -1;
     [self setSliders:[NSMutableArray array]];
     [self setNumbers:[NSMutableArray array]];
 
-    y = edge + 30 + count * row + (filter ? row + 4 : 0) + 8;
+    y = edge + 30 + count * row + (filter ? row + 4 : 0) + 8 + NSHeight([CULevelsTop frame]);
     content = [[CULevelsView alloc] initWithFrame:NSMakeRect(0, 0, width, y)];
     y -= 8;
+    if (CULevelsTop != nil) {
+        y -= NSHeight([CULevelsTop frame]);
+        [CULevelsTop setFrameOrigin:NSMakePoint(0, y)];
+        [content addSubview:CULevelsTop];
+    }
     for (i = 0; i < count; i++) {
         NSTextField *label, *number;
         CULiveSlider *slider;

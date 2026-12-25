@@ -55,6 +55,30 @@ bool mainlock_is_vice_thread(void);
 #define mainlock_assert_is_not_vice_thread() assert(!mainlock_is_vice_thread())
 #define mainlock_assert_is_vice_thread() assert(mainlock_is_vice_thread())
 
+#elif defined(VICE_COCOA_UI)
+
+#include <stdbool.h>
+
+/* Only VSID runs the emulation in a thread of its own, so that menus and windows
+ * don't stop the music. Until mainlock_run() is called these do nothing. */
+void mainlock_run(void (*emulation)(void), void (*user_interface)(void));
+bool mainlock_is_threaded(void);
+void mainlock_stop(void);               /* before the program ends */
+
+void mainlock_yield(void);
+void mainlock_yield_and_sleep(tick_t ticks);
+void mainlock_yield_begin(void);
+void mainlock_yield_end(void);
+
+/* for the thread of the user interface, can be nested */
+void mainlock_obtain(void);
+void mainlock_release(void);
+
+bool mainlock_is_vice_thread(void);     /* always true without a second thread */
+
+#define mainlock_assert_is_not_vice_thread()
+#define mainlock_assert_is_vice_thread()
+
 #else
 
 #define mainlock_yield()

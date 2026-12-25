@@ -46,8 +46,15 @@ int main(int argc, char **argv)
     return main_program(argc, argv);
 }
 
+#ifdef VICE_COCOA_UI
+#include "mainlock.h"
+#endif
+
 void main_exit(void)
 {
+#ifdef VICE_COCOA_UI
+    mainlock_stop();
+#endif
     /* FIXME: Ugly hack for preventing SDL crash using -help */
     if (!sdl_help_shutdown) {
         /* log resources with non default values */

@@ -35,7 +35,16 @@ void      CUShowSettingsPage(NSString *parent, NSString *title);
 void      CURefreshSettings(void);
 void      CURefreshLevels(void);
 void      CUShowLevels(NSView *button, int kind);  /* the sliders of the status bar */
+extern NSView *CULevelsTop;                     /* shown above the sliders, may be nil */
 void      CURefreshJoystick(void);
+/* Runs it in the main thread. The emulation has its own in VSID, but windows only
+ * work in the main thread. */
+void      CUOnMain(void (^block)(void));
+#define CU_MAIN(call)           if (![NSThread isMainThread]) { CUOnMain(^{ call; }); return; }
+#define CU_MAIN_RESULT(type, call) \
+    if (![NSThread isMainThread]) { __block type value; CUOnMain(^{ value = call; }); return value; }
+NSMenu   *CUSidMenu(void);                      /* VSID: SID model and all other SID settings */
+NSString *CUSidName(void);
 NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
 BOOL      CUPauseShortcut(NSEvent *event);
 NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */

@@ -662,6 +662,13 @@ bool vsync_should_skip_frame(struct video_canvas_s *canvas)
         return true;
     }
 
+#ifdef VICE_COCOA_UI
+    /* the player has no use for the picture */
+    if (machine_class == VICE_MACHINE_VSID) {
+        return true;
+    }
+#endif
+
     /*
      * Limit rendering fps if we're in warp mode.
      * It's ugly enough for dqh to weep but makes warp faster.

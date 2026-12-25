@@ -251,6 +251,7 @@ void CUPlainTable(NSTableView *table)
 
 char *co_file_dialog(const char *title, int mode, int *image_index)
 {
+    CU_MAIN_RESULT(char *, co_file_dialog(title, mode, image_index))
     char *result = NULL;
 
     @autoreleasepool {
@@ -314,6 +315,7 @@ char *co_file_dialog(const char *title, int mode, int *image_index)
 
 char *co_text_dialog(const char *title, const char *previous)
 {
+    CU_MAIN_RESULT(char *, co_text_dialog(title, previous))
     char *result = NULL;
 
     @autoreleasepool {
@@ -361,6 +363,7 @@ char *co_text_dialog(const char *title, const char *previous)
 
 int co_slider_dialog(const char *title, int cur, int min, int max, void (*live)(int))
 {
+    CU_MAIN_RESULT(int, co_slider_dialog(title, cur, min, max, live))
     int result = cur;
 
     @autoreleasepool {
@@ -412,6 +415,7 @@ int co_slider_dialog(const char *title, int cur, int min, int max, void (*live)(
 
 int co_message(const char *title, const char *message, int mode)
 {
+    CU_MAIN_RESULT(int, co_message(title, message, mode))
     int result = -1;
 
     @autoreleasepool {
@@ -461,6 +465,7 @@ int co_message(const char *title, const char *message, int mode)
 
 int co_choose(const char *title, const char **items, const int *enabled, int count, int selected)
 {
+    CU_MAIN_RESULT(int, co_choose(title, items, enabled, count, selected))
     int result = -1;
 
     @autoreleasepool {
@@ -504,6 +509,7 @@ static NSTextView *textView = nil;
 
 void co_show_text(const char *title, const char *text)
 {
+    CU_MAIN(co_show_text(title, text))
     @autoreleasepool {
         if (textWindow == nil) {
             NSRect rect = NSMakeRect(0, 0, 640, 480);
@@ -564,6 +570,7 @@ static NSPanel *pollPanel = nil;
 
 void co_poll_show(const char *title, const char *text)
 {
+    CU_MAIN(co_poll_show(title, text))
     @autoreleasepool {
         NSTextField *label = CULabel(CUString(text), [NSFont boldSystemFontOfSize:14]);
         NSTextField *note = CULabel(@"This times out after 5 seconds.", [NSFont systemFontOfSize:11]);
@@ -598,6 +605,7 @@ void co_poll_show(const char *title, const char *text)
 
 void co_poll_hide(void)
 {
+    CU_MAIN(co_poll_hide())
     if (pollPanel != nil) {
         [pollPanel orderOut:nil];
         pollPanel = nil;

@@ -33,6 +33,10 @@
 /* #define DEBUG_MAIN */
 
 #include "vice.h"
+#ifdef VICE_COCOA_UI
+#include "mainlock.h"
+void cocoa_ui_loop(void);
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -573,6 +577,14 @@ int main_program(int argc, char **argv)
     }
 
     pthread_mutex_unlock(&init_lock);
+
+#elif defined(VICE_COCOA_UI)
+
+    if (machine_class == VICE_MACHINE_VSID && !console_mode) {
+        mainlock_run(main_loop_forever, cocoa_ui_loop);
+    } else {
+        main_loop_forever();
+    }
 
 #else /* #ifdef USE_VICE_THREAD */
 

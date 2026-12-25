@@ -65,6 +65,7 @@
 #include "videoarch.h"
 #include "vkbd.h"
 #include "vsidui_sdl.h"
+#include "mainlock.h"
 #include "vsync.h"
 
 /* action handler includes, should be sorted with the rest later */
@@ -257,13 +258,42 @@ void ui_handle_misc_sdl_event(SDL_Event e)
 #endif
 }
 
-/* Main event handler */
+#include "mainlock.h"
+#ifdef VICE_COCOA_UI
+void cocoa_ui_loop(void);
+#endif
+
+#ifdef VICE_COCOA_UI
+static void poll_events(void)
+{
+    mainlock_obtain();
+    ui_dispatch_events();
+    mainlock_release();
+}
+
+/* the main thread while the emulation has its own */
+void cocoa_ui_loop(void)
+{
+    co_run_loop(poll_events);
+}
+#endif
+
 void ui_dispatch_events(void)
 {
     SDL_Event e;
     int joynum;
 
+#ifdef VICE_COCOA_UI
+    if (mainlock_is_threaded() && mainlock_is_vice_thread()) {
+        /* cocoa_ui_loop() does it */
+        mainlock_yield();
+        return;
+    }
+    while (mainlock_is_threaded() ? SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0
+                                  : SDL_PollEvent(&e)) {
+#else
     while (SDL_PollEvent(&e)) {
+#endif
         joystick_device_t *joydev = NULL;
         joystick_button_t *button = NULL;
 

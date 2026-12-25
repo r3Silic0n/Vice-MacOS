@@ -357,6 +357,7 @@ static CUMonitor *theMonitor(void)
 
 void co_mon_style(void)
 {
+    CU_MAIN(co_mon_style())
     @autoreleasepool {
         [monitor applyStyle];
     }
@@ -364,6 +365,7 @@ void co_mon_style(void)
 
 void co_mon_open(int show)
 {
+    CU_MAIN(co_mon_open(show))
     @autoreleasepool {
         CUMonitor *m = theMonitor();
 
@@ -375,6 +377,7 @@ void co_mon_open(int show)
 
 void co_mon_close(int keep_open)
 {
+    CU_MAIN(co_mon_close(keep_open))
     @autoreleasepool {
         if (!keep_open) {
             [monitor hide];
@@ -384,6 +387,7 @@ void co_mon_close(int keep_open)
 
 void co_mon_out(const char *text)
 {
+    CU_MAIN(co_mon_out(text))
     @autoreleasepool {
         [theMonitor() append:CUString(text)];
     }
@@ -391,6 +395,7 @@ void co_mon_out(const char *text)
 
 char *co_mon_read(const char *prompt)
 {
+    CU_MAIN_RESULT(char *, co_mon_read(prompt))
     @autoreleasepool {
         return CUCopy([theMonitor() readWithPrompt:CUString(prompt)]);
     }

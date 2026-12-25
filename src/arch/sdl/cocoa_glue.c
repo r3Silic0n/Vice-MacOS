@@ -45,6 +45,7 @@
 #include "joystick.h"
 #include "lib.h"
 #include "machine.h"
+#include "mainlock.h"
 #include "menu_common.h"
 #include "resources.h"
 #include "screenshot.h"
@@ -144,7 +145,7 @@ void *cu_main_menu(void)
     return sdl_ui_get_main_menu();
 }
 
-int cu_count(const void *menu)
+static int cu_count_locked(const void *menu)
 {
     const ui_menu_entry_t *m = menu;
     int n = 0;
@@ -155,6 +156,16 @@ int cu_count(const void *menu)
         }
     }
     return n;
+}
+
+int cu_count(const void *menu)
+{
+    int result;
+
+    mainlock_obtain();
+    result = cu_count_locked(menu);
+    mainlock_release();
+    return result;
 }
 
 /* All selectable entries of the submenu are radio buttons? Some lists are made of
@@ -200,7 +211,7 @@ void cocoa_note_edit(int edit, const char *resource, int number, int min, int ma
     snprintf(noted.resource, sizeof noted.resource, "%s", resource);
 }
 
-void cu_get(void *menu, int idx, cu_item_t *out)
+static void cu_get_locked(void *menu, int idx, cu_item_t *out)
 {
     ui_menu_entry_t *item = (ui_menu_entry_t *)menu + idx;
     const char *text;
@@ -267,6 +278,13 @@ void cu_get(void *menu, int idx, cu_item_t *out)
     if (item->action > ACTION_NONE) {
         hotkey_keys(ui_action_map_get(item->action), &out->keychar, &out->keymod);
     }
+}
+
+void cu_get(void *menu, int idx, cu_item_t *out)
+{
+    mainlock_obtain();
+    cu_get_locked(menu, idx, out);
+    mainlock_release();
 }
 
 /* ------------------------------------------------------------------ */
@@ -442,7 +460,7 @@ int cu_request(void *menu, int idx, const char *title)
     return 1;
 }
 
-int cu_slide(const char *resource, int value)
+static int cu_slide_locked(const char *resource, int value)
 {
     if (sdl_menu_state || resources_set_int(resource, value) < 0) {
         return 0;
@@ -451,6 +469,16 @@ int cu_slide(const char *resource, int value)
         sdl_ui_refresh();
     }
     return 1;
+}
+
+int cu_slide(const char *resource, int value)
+{
+    int result;
+
+    mainlock_obtain();
+    result = cu_slide_locked(resource, value);
+    mainlock_release();
+    return result;
 }
 
 static struct {
@@ -835,9 +863,19 @@ static int picture_levels(cu_level_t *out)
     return n;
 }
 
-int cu_levels(int kind, cu_level_t *out)
+static int cu_levels_locked(int kind, cu_level_t *out)
 {
     return kind == CU_LEVELS_SOUND ? sound_levels(out) : picture_levels(out);
+}
+
+int cu_levels(int kind, cu_level_t *out)
+{
+    int result;
+
+    mainlock_obtain();
+    result = cu_levels_locked(kind, out);
+    mainlock_release();
+    return result;
 }
 
 int cocoa_live_resize = 0;
@@ -983,8 +1021,12 @@ void cu_flush_keys(void)
     keyboard_key_clear();
 }
 
+/* with its own thread the music goes on */
 void cu_modal_begin(void)
 {
+    if (mainlock_is_threaded()) {
+        return;
+    }
     if (modal_nesting++ == 0 && !sdl_menu_state) {
         vsync_suspend_speed_eval();
         sound_suspend();
@@ -993,12 +1035,25 @@ void cu_modal_begin(void)
 
 void cu_modal_end(void)
 {
+    if (mainlock_is_threaded()) {
+        return;
+    }
     if (--modal_nesting == 0) {
         cu_flush_keys();
         if (!sdl_menu_state && !vsync_get_warp_mode() && !ui_pause_active()) {
             sound_resume();
         }
     }
+}
+
+void cu_yield_begin(void)
+{
+    mainlock_yield_begin();
+}
+
+void cu_yield_end(void)
+{
+    mainlock_yield_end();
 }
 
 int cu_quit_pending(void)
