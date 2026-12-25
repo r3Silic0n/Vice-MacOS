@@ -334,6 +334,8 @@ static void append(NSMutableAttributedString *all, NSString *text, NSFont *font,
     NSString *sortKey;
     BOOL sortAscending;
     BOOL wantAutostart;
+    BOOL onlyAttach;
+    BOOL isTape;
     NSString *lastKey;          /* user default with the last image */
 }
 - (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description
@@ -480,6 +482,11 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
         [attachButton setKeyEquivalent:@"\r"];
         [attachButton setToolTip:@"Attach the image, or load the program selected in its contents"];
         [autostartButton setToolTip:@"Attach the image and run the selected program, or the first one"];
+        isTape = [name isEqualToString:@"Tape"];
+        if (isTape) {
+            [attachButton setToolTip:@"Attach the image and load the selected program, or the first one. "
+                                      "With the Option key: only attach"];
+        }
         if (isCart) {
             [attachButton setTitle:@"Attach"];
             [attachButton setToolTip:nil];
@@ -822,6 +829,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
         [self showDirectory:[entry path] select:nil];
     } else {
         wantAutostart = autostart;
+        onlyAttach = isTape && !autostart && ([[NSApp currentEvent] modifierFlags] & NSEventModifierFlagOption) != 0;
         [NSApp stopModalWithCode:NSModalResponseOK];
     }
 }
@@ -898,7 +906,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
         [defaults setObject:file forKey:lastKey];
         /* a program only counts if the list belongs to this file */
         *index = browser != nil && [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
-        *autostart = wantAutostart ? 1 : 0;
+        *autostart = wantAutostart ? 1 : onlyAttach ? CO_MEDIA_ATTACH_ONLY : 0;
         result = strdup([file fileSystemRepresentation]);
     }
     [window orderOut:nil];

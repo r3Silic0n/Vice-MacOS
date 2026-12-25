@@ -537,7 +537,7 @@ void co_about(const char *credits)
     @autoreleasepool {
         NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
         NSString *text = [NSString stringWithFormat:
-            @"%@\nNative macOS (Aqua) version for Apple Silicon:\nr3Silic0n \u2014 github.com/r3Silic0n\n"
+            @"%@\nNative macOS (Aqua) version for Apple Silicon:\nCsaba Virag\nr3Silic0n \u2014 github.com/r3Silic0n\n"
             @"Based on the SDL2 port of VICE.\nFree software, GNU GPL version 2 or later.\n",
             CUString(credits)];
         NSDictionary *attributes, *options;

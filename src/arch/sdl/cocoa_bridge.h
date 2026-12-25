@@ -161,7 +161,9 @@ void  co_shutdown(void);
 enum { CO_FILE_OPEN = 0, CO_FILE_OPEN_IN_IMAGE, CO_FILE_SAVE, CO_FILE_DIR };
 /* results are malloc()ed, NULL on cancel */
 char *co_file_dialog(const char *title, int mode, int *image_index);
-/* image_index: 0 or the program chosen (1..); autostart: attach/load or run */
+/* image_index: 0 or the program chosen (1..); autostart: attach/load or run,
+ * tapes also CO_MEDIA_ATTACH_ONLY: don't load the first program */
+#define CO_MEDIA_ATTACH_ONLY 2
 /* cartridges: always attach. RAW: without a CRT header */
 enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK, CO_MEDIA_CART, CO_MEDIA_RAW_CART };
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart);

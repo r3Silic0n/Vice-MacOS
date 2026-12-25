@@ -50,6 +50,8 @@
 #include "autostart.h"
 #include "cocoa_bridge.h"
 #include "cocoa_glue.h"
+#include "imagecontents.h"
+#include "tapecontents.h"
 #endif
 #include "util.h"
 
@@ -122,6 +124,19 @@ static UI_MENU_CALLBACK(TapePort2Device_dynmenu_callback)
 }
 
 #ifdef VICE_COCOA_UI
+/* blank tapes and data in unknown formats can only be attached */
+static int has_program(const char *name)
+{
+    image_contents_t *contents = tapecontents_read(name);
+    int result = 0;
+
+    if (contents != NULL) {
+        result = contents->file_list != NULL;
+        image_contents_destroy(contents);
+    }
+    return result;
+}
+
 /* the panel can attach the image, or load/run a program from it */
 static void attach_or_start(int port)
 {
@@ -134,6 +149,12 @@ static void attach_or_start(int port)
     if (name == NULL) {
         return;
     }
+    if (autostart == CO_MEDIA_ATTACH_ONLY) {
+        autostart = 0;
+        index = 0;
+    } else if (!autostart && index == 0 && has_program(name)) {
+        index = 1;
+    }
     if (autostart || index > 0) {
         if (autostart_tape(name, NULL, (unsigned int)index,
                            autostart ? AUTOSTART_MODE_RUN : AUTOSTART_MODE_LOAD, (unsigned int)port) < 0) {
@@ -141,6 +162,8 @@ static void attach_or_start(int port)
         }
     } else if (tape_image_attach((unsigned int)port + 1, name) < 0) {
         ui_error("Cannot attach tape image.");
+    } else {
+        co_sb_note("Tape image attached");
     }
     lib_free(name);
 }
