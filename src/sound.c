@@ -1491,6 +1491,11 @@ void sound_reset(void)
 }
 
 /* flush all generated samples from buffer to sounddevice. */
+#ifdef VICE_COCOA_UI
+/* gets what is played */
+void (*sound_tap)(const int16_t *samples, int frames, int channels) = NULL;
+#endif
+
 bool sound_flush(void)
 {
     int c, i, nr, space;
@@ -1617,6 +1622,11 @@ bool sound_flush(void)
 
             mainlock_yield_begin();
 
+#ifdef VICE_COCOA_UI
+            if (sound_tap != NULL) {
+                sound_tap(snddata.buffer, nr, snddata.sound_output_channels);
+            }
+#endif
             /* Flush buffer, all channels are already mixed into it. */
             if (snddata.playdev->write(snddata.buffer, nr * snddata.sound_output_channels)) {
                 sound_error("write to sound device failed.");

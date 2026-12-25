@@ -176,6 +176,7 @@ void  cu_hotkeys_default(void);
 
 void  co_show_manual(void);
 void  co_ui_ready(void);            /* menu tree and actions are available */
+extern void (*co_ready_hook)(void); /* called at the end of it, for the window of VSID */
 void  co_state_changed(void);       /* refresh open settings window */
 void  co_shutdown(void);
 

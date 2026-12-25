@@ -828,6 +828,9 @@ static video_container_t* sdl_container_create(int canvas_idx)
     window_height += cocoa_bar_height(NULL);
     container->bar_height = cocoa_bar_height(NULL);
     flags |= SDL_WINDOW_ALLOW_HIGHDPI;
+    if (machine_class == VICE_MACHINE_VSID) {
+        flags |= SDL_WINDOW_HIDDEN;     /* the player has its own window */
+    }
 #endif
 
     DBG(("sdl_container_create calculated width:%u height:%u", window_width, window_height));

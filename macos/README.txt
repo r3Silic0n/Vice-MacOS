@@ -28,12 +28,18 @@ WHAT IS NATIVE
   File > Save PNG screenshot to choose the name; more formats under
   File > Save media file > Create screenshot
 - Status bar: speed, tape, drives. Click on them for their menus.
+- VSID: music player with playlist, HVSC and a mini player
 - Monitor in its own window with command history (up/down) and buttons
 - Message, text, slider and snapshot slot dialogs, help texts, About window
 Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  VSID has a window of its own, after the music player of droiD64: playlist
+            (m3u files, order by dragging), HVSC browser with song lengths and STIL,
+            level meters and waveform, seeking, fast forward, repeat, chip, PAL/NTSC,
+            voices, filter, volume, and a mini player that stays in front. HVSC can be
+            downloaded and updated from the HVSC tab.
 2026-12-25  "Attach read-only" in the disk and tape windows: programs can't change the
             image. Disk drives keep it, it's the same switch as in the drive settings.
             Settings > Autostart: a double click on a disk or tape image can start it

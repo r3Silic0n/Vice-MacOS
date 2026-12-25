@@ -242,6 +242,10 @@ void sid_reset(void);
 void sid_set_machine_parameter(long clock_rate);
 uint8_t *sid_get_siddata(unsigned int channel);
 int sid_engine_set(int engine);
+#ifdef VICE_COCOA_UI
+extern uint8_t (*sid_store_hook)(uint16_t addr, uint8_t byte, int chipno);
+void sid_store_direct(uint16_t addr, uint8_t byte, int chipno);
+#endif
 void sid_state_read(unsigned int channel, struct sid_snapshot_state_s *sid_state);
 void sid_state_write(unsigned int channel, struct sid_snapshot_state_s *sid_state);
 

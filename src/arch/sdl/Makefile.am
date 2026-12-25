@@ -256,13 +256,18 @@ libarch_a_SOURCES += \
 	cocoa_dialogs.m \
 	cocoa_glue.c \
 	cocoa_glue.h \
+	cocoa_hvsc.h \
+	cocoa_hvsc.m \
 	cocoa_joystick.c \
 	cocoa_joywindow.m \
 	cocoa_mediapanel.m \
 	cocoa_monitor.m \
+	cocoa_player.m \
 	cocoa_private.h \
 	cocoa_settings.m \
 	cocoa_statusbar.m \
+	cocoa_vsid.c \
+	cocoa_vsid.h \
 	cocoa_ui.m
 endif
 

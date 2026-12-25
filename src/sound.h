@@ -252,6 +252,9 @@ sound_desc_t *sound_get_valid_devices(int type, int sort);
 void sound_init(unsigned int clock_rate, unsigned int ticks_per_frame);
 void sound_reset(void);
 bool sound_flush(void);
+#ifdef VICE_COCOA_UI
+extern void (*sound_tap)(const int16_t *samples, int frames, int channels);
+#endif
 void sound_suspend(void);
 void sound_resume(void);
 int sound_open(void);

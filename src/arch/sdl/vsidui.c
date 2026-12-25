@@ -63,6 +63,10 @@
 #include "videoarch.h"
 #include "vsidui.h"
 #include "vsidui_sdl.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_vsid.h"
+#endif
 
 /* ---------------------------------------------------------------------*/
 /* (static) variables / functions */
@@ -103,6 +107,12 @@ static UI_MENU_CALLBACK(load_psid_callback)
     if (activated) {
         name = sdl_ui_file_selection_dialog("Choose PSID file", FILEREQ_MODE_CHOOSE_FILE);
         if (name != NULL) {
+#ifdef VICE_COCOA_UI
+            if (!cu_vsid_load(name)) {
+                ui_error("Could not load PSID file");
+            }
+            lib_free(name);
+#else
             if (machine_autodetect_psid(name) < 0) {
                 ui_error("Could not load PSID file");
             }
@@ -110,6 +120,7 @@ static UI_MENU_CALLBACK(load_psid_callback)
             psid_init_driver();
             machine_play_psid(0);
             machine_trigger_reset(MACHINE_RESET_MODE_RESET_CPU);
+#endif
             ui_action_finish(ACTION_PSID_LOAD);
             return sdl_menu_text_exit_ui;
         }
@@ -556,6 +567,10 @@ int vsid_ui_init(void)
     memset(sdl_active_canvas->draw_buffer_vsid->draw_buffer, 0, width * height);
 
     actions_vsid_register();
+#ifdef VICE_COCOA_UI
+    cocoa_vsid_init();
+    co_ready_hook = co_player_show;
+#endif
     return 0;
 }
 
@@ -601,6 +616,9 @@ void vsid_ui_display_tune_nr(int nr)
     sprintf(vsidstrings[VSID_S_PLAYING], "Playing tune: %-3d", nr);
     log_message(LOG_DEFAULT, "%s", vsidstrings[VSID_S_PLAYING]);
     sdl_vsid_current_tune = nr;
+#ifdef VICE_COCOA_UI
+    cocoa_vsid_started(nr);
+#endif
 
     if (sdl_vsid_state & SDL_VSID_ACTIVE) {
         sdl_vsid_state |= SDL_VSID_REPAINT;
@@ -631,6 +649,9 @@ void vsid_ui_display_time(unsigned int dsec)
     m = (dsec / 10 / 60) % 60;
     h = dsec / 10 / 60 / 60;
 
+#ifdef VICE_COCOA_UI
+    cocoa_vsid_time(dsec);
+#endif
     sprintf(vsidstrings[VSID_S_TIMER], "%02u:%02u:%02u.%03u", h, m, s, f);
 
     if (sdl_vsid_state & SDL_VSID_ACTIVE) {

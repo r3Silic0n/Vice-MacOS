@@ -668,6 +668,8 @@ void co_show_manual(void)
     }
 }
 
+void (*co_ready_hook)(void) = NULL;
+
 void co_ui_ready(void)
 {
     @autoreleasepool {
@@ -686,6 +688,9 @@ void co_ui_ready(void)
         [nc addObserver:controller selector:@selector(resizeEnded:)
                    name:NSWindowDidEndLiveResizeNotification object:nil];
         buildMenuBar();
+        if (co_ready_hook != NULL) {
+            co_ready_hook();
+        }
     }
 }
 

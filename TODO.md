@@ -27,10 +27,10 @@ sources of the two user interfaces (2026-12-25).
 
 ## VSID
 
-- [ ] Playlist: add, load and save
-- [ ] Play, pause, stop, fast forward, repeat
-- [ ] HVSC: song lengths and STIL comments
-- [ ] Mixer: volume and filter of the emulated SID
+- [x] Playlist: add, load and save
+- [x] Play, pause, stop, fast forward, repeat
+- [x] HVSC: song lengths and STIL comments
+- [x] Mixer: volume and filter of the emulated SID
 
 ## Settings that are missing
 

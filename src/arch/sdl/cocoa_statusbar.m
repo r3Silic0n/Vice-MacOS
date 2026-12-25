@@ -69,11 +69,6 @@ static void redraw(void)
 /* ------------------------------------------------------------------ */
 /* pop-overs with sliders */
 
-/* Follows the mouse by itself. The tracking of AppKit would stop the emulation
- * while the knob is held, and nobody could hear what happens. */
-@interface CULiveSlider : NSSlider
-@end
-
 @implementation CULiveSlider
 
 - (void)follow:(NSEvent *)event
@@ -306,6 +301,20 @@ static int levelsClosedKind = -1;
 
 @end
 
+void CUShowLevels(NSView *button, int kind)
+{
+    BOOL same;
+
+    [[shownLevels popover] close];
+    /* the click on its icon has closed it, here or on the way */
+    same = levelsClosedKind == kind && [NSDate timeIntervalSinceReferenceDate] - levelsClosed < 0.3;
+    levelsClosedKind = -1;
+    if (same) {
+        return;
+    }
+    [[[CULevels alloc] init] showBelow:button kind:kind];
+}
+
 void CURefreshLevels(void)
 {
     [shownLevels refresh];
@@ -422,16 +431,7 @@ static NSString *addChoice(NSMenu *menu, NSString *title, NSString *shown)
 
 - (void)show:(int)kind from:(NSButton *)button
 {
-    BOOL same;
-
-    [[shownLevels popover] close];
-    /* the click on its icon has closed it, here or on the way */
-    same = levelsClosedKind == kind && [NSDate timeIntervalSinceReferenceDate] - levelsClosed < 0.3;
-    levelsClosedKind = -1;
-    if (same) {
-        return;
-    }
-    [[[CULevels alloc] init] showBelow:button kind:kind];
+    CUShowLevels(button, kind);
 }
 
 - (void)showSound:(NSButton *)sender

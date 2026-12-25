@@ -308,11 +308,26 @@ static uint8_t sid_peek_chip(uint16_t addr, int chipno)
 }
 
 /* write register value to sid */
+#ifdef VICE_COCOA_UI
+/* sees what is written, and returns what the chip gets (level meters, muted voices) */
+uint8_t (*sid_store_hook)(uint16_t addr, uint8_t byte, int chipno) = NULL;
+
+void sid_store_direct(uint16_t addr, uint8_t byte, int chipno)
+{
+    sid_store_func(addr, byte, chipno);
+}
+#endif
+
 static void sid_store_chip(uint16_t addr, uint8_t byte, int chipno)
 {
     addr &= 0x1f;
 
     siddata[chipno][addr] = byte;
+#ifdef VICE_COCOA_UI
+    if (sid_store_hook != NULL) {
+        byte = sid_store_hook(addr, byte, chipno);
+    }
+#endif
 
     /* WARNING: assumes `maincpu_rmw_flag' is 0 or 1.  */
     machine_handle_pending_alarms(maincpu_rmw_flag + 1);

@@ -34,6 +34,7 @@ void      CUShowSettings(void);
 void      CUShowSettingsPage(NSString *parent, NSString *title);
 void      CURefreshSettings(void);
 void      CURefreshLevels(void);
+void      CUShowLevels(NSView *button, int kind);  /* the sliders of the status bar */
 void      CURefreshJoystick(void);
 NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
 BOOL      CUPauseShortcut(NSEvent *event);
@@ -60,6 +61,11 @@ BOOL      CUEditKeyEquivalent(NSEvent *event);
 - (id)initWithSize:(NSSize)size fontSize:(CGFloat)points note:(NSString *)note;
 - (void)showPath:(NSString *)path;
 - (int)selectedFile;                        /* 0: none */
+@end
+
+/* Follows the mouse by itself. The tracking of AppKit would stop the emulation
+ * while the knob is held, and nobody could hear what happens. */
+@interface CULiveSlider : NSSlider
 @end
 
 @interface CUTextField : NSTextField

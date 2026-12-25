@@ -35,6 +35,9 @@
 #include "uiactions.h"
 #include "uimenu.h"
 #include "vsidui_sdl.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_vsid.h"
+#endif
 
 #include "actions-vsid.h"
 
@@ -47,6 +50,10 @@
  */
 static void play_subtune(int tune)
 {
+#ifdef VICE_COCOA_UI
+    cu_vsid_play(tune);         /* loads it again if it was stopped */
+    return;
+#endif
     psid_init_driver();
     machine_play_psid(tune);
     sdl_vsid_current_tune = tune;
