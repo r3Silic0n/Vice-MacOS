@@ -160,6 +160,93 @@
 
 @end
 
+/* What is known about a cartridge image, instead of the directory of a disk */
+@interface CUCartInfo : NSObject
+@property (strong) NSScrollView *view;
+@property (strong) NSTextView *text;
+- (void)showPath:(NSString *)path;
+@end
+
+@implementation CUCartInfo
+
+- (id)init
+{
+    if ((self = [super init]) != nil) {
+        NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 410, 424)];
+        NSTextView *text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 390, 424)];
+
+        [scroll setHasVerticalScroller:YES];
+        [scroll setBorderType:NSBezelBorder];
+        [text setEditable:NO];
+        [text setRichText:YES];
+        [text setTextContainerInset:NSMakeSize(8, 10)];
+        [text setMinSize:NSMakeSize(0, 0)];
+        [text setMaxSize:NSMakeSize(10000, 1000000)];
+        [text setVerticallyResizable:YES];
+        [text setHorizontallyResizable:NO];
+        [text setAutoresizingMask:NSViewWidthSizable];
+        [[text textContainer] setWidthTracksTextView:YES];
+        [scroll setDocumentView:text];
+        [self setView:scroll];
+        [self setText:text];
+    }
+    return self;
+}
+
+static void append(NSMutableAttributedString *all, NSString *text, NSFont *font, NSColor *color, NSArray *tabs)
+{
+    NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
+    NSMutableArray *stops = [NSMutableArray array];
+
+    for (NSNumber *x in tabs) {
+        [stops addObject:[[NSTextTab alloc] initWithType:NSLeftTabStopType location:[x doubleValue]]];
+    }
+    [style setTabStops:stops];
+    [style setHeadIndent:[[tabs objectAtIndex:0] doubleValue]];
+    [style setParagraphSpacing:4];
+    [all appendAttributedString:[[NSAttributedString alloc] initWithString:text
+        attributes:[NSDictionary dictionaryWithObjectsAndKeys:font, NSFontAttributeName, color, NSForegroundColorAttributeName,
+                    style, NSParagraphStyleAttributeName, nil]]];
+}
+
+- (void)showPath:(NSString *)path
+{
+    NSMutableAttributedString *all = [[NSMutableAttributedString alloc] init];
+    NSFont *plain = [NSFont systemFontOfSize:13], *bold = [NSFont boldSystemFontOfSize:13];
+    NSArray *labels = [NSArray arrayWithObject:[NSNumber numberWithInt:90]];
+    NSArray *columns = [NSArray arrayWithObjects:[NSNumber numberWithInt:90], [NSNumber numberWithInt:150],
+                        [NSNumber numberWithInt:240], nil];
+    NSMutableArray *chips = [NSMutableArray array];
+    char *info = path != nil ? cu_cart_info([path fileSystemRepresentation]) : NULL;
+
+    for (NSString *line in [CUString(info != NULL ? info : "") componentsSeparatedByString:@"\n"]) {
+        NSRange tab = [line rangeOfString:@"\t"];
+
+        if ([line length] == 0) {
+            continue;
+        }
+        if ([line hasPrefix:@"="]) {
+            [chips addObject:[line substringFromIndex:1]];
+        } else if ([line hasPrefix:@"!"] || tab.location == NSNotFound) {
+            append(all, [[line substringFromIndex:[line hasPrefix:@"!"] ? 1 : 0] stringByAppendingString:@"\n"],
+                   plain, [NSColor systemRedColor], labels);
+        } else {
+            append(all, [line substringToIndex:tab.location], plain, [NSColor secondaryLabelColor], labels);
+            append(all, [[line substringFromIndex:tab.location] stringByAppendingString:@"\n"],
+                   [line hasPrefix:@"Name\t"] ? bold : plain, [NSColor labelColor], labels);
+        }
+    }
+    free(info);
+    if ([chips count] > 0) {
+        append(all, @"\nChip\tBank\tAddress\tSize\n", bold, [NSColor labelColor], columns);
+        append(all, [chips componentsJoinedByString:@"\n"], plain, [NSColor labelColor], columns);
+    }
+    [[[self text] textStorage] setAttributedString:all];
+    [[self text] scrollRangeToVisible:NSMakeRange(0, 0)];
+}
+
+@end
+
 @interface CUMediaPanel : NSObject <NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate>
 {
     CUWindow *window;
@@ -171,7 +258,8 @@
     NSButton *attachButton;
     NSButton *autostartButton;
     NSTextField *nameLabel;
-    CUImageBrowser *browser;
+    CUImageBrowser *browser;    /* nil: cartridges */
+    CUCartInfo *cartridge;
     CUColumnsView *columnsView;
     NSArray *placeList;         /* CUFileEntry */
     NSArray *entries;           /* CUFileEntry */
@@ -182,7 +270,8 @@
     BOOL wantAutostart;
     NSString *lastKey;          /* user default with the last image */
 }
-- (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description;
+- (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description
+         cartridge:(BOOL)isCart;
 - (char *)runWithTitle:(NSString *)title index:(int *)index autostart:(int *)autostart;
 @end
 
@@ -222,12 +311,14 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
 }
 
 - (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description
+         cartridge:(BOOL)isCart
 {
     if ((self = [super init]) != nil) {
         NSRect rect = NSMakeRect(0, 0, 1040, 580);
         CUDropView *view = [[CUDropView alloc] initWithFrame:rect];
         CUColumnsView *columns = [[CUColumnsView alloc] initWithFrame:NSMakeRect(12, 84, 1016, 450)];
         NSScrollView *placeScroll, *fileScroll;
+        NSButton *closeButton;
         NSFont *font = [NSFont systemFontOfSize:[NSFont systemFontSize]];
 
         extensions = ext;
@@ -279,17 +370,21 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
         [nameLabel setStringValue:@""];
         [nameLabel setAlignment:NSTextAlignmentCenter];
         [[nameLabel cell] setLineBreakMode:NSLineBreakByTruncatingMiddle];
-        browser = [[CUImageBrowser alloc] initWithSize:NSMakeSize(410, 424) fontSize:12 note:nil];
-        [[browser table] setTarget:self];
-        [[browser table] setDoubleAction:@selector(programOpened:)];
+        if (isCart) {
+            cartridge = [[CUCartInfo alloc] init];
+        } else {
+            browser = [[CUImageBrowser alloc] initWithSize:NSMakeSize(410, 424) fontSize:12 note:nil];
+            [[browser table] setTarget:self];
+            [[browser table] setDoubleAction:@selector(programOpened:)];
+        }
         [columns setPlaces:placeScroll];
         [columns setFiles:fileScroll];
         [columns setName:nameLabel];
-        [columns setContents:[browser view]];
+        [columns setContents:isCart ? [cartridge view] : [browser view]];
         [columns addSubview:placeScroll];
         [columns addSubview:fileScroll];
         [columns addSubview:nameLabel];
-        [columns addSubview:[browser view]];
+        [columns addSubview:[columns contents]];
         [columns setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
         [columns arrange];
         columnsView = columns;
@@ -312,12 +407,19 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
         [filter setAutoresizingMask:NSViewMinXMargin | NSViewMaxYMargin];
         [view addSubview:filter];
 
-        [[self button:@"Close" action:@selector(cancelled:) x:686 width:100 to:view] setKeyEquivalent:@"\033"];
+        closeButton = [self button:@"Close" action:@selector(cancelled:) x:686 width:100 to:view];
+        [closeButton setKeyEquivalent:@"\033"];
         autostartButton = [self button:@"Autostart" action:@selector(autostartUsed:) x:788 width:110 to:view];
         attachButton = [self button:@"Attach / Load" action:@selector(attachUsed:) x:900 width:130 to:view];
         [attachButton setKeyEquivalent:@"\r"];
         [attachButton setToolTip:@"Attach the image, or load the program selected in its contents"];
         [autostartButton setToolTip:@"Attach the image and run the selected program, or the first one"];
+        if (isCart) {
+            [attachButton setTitle:@"Attach"];
+            [attachButton setToolTip:nil];
+            [autostartButton setHidden:YES];
+            [closeButton setFrameOrigin:NSMakePoint(798, 10)];
+        }
 
         [window setContentView:view];
         if (![window setFrameUsingName:[NSString stringWithFormat:@"VICE%@Panel", name]]) {
@@ -635,6 +737,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     CUFileEntry *entry = [self selected];
 
     [browser showPath:entry != nil && ![entry isDir] ? [entry path] : nil];
+    [cartridge showPath:entry != nil && ![entry isDir] ? [entry path] : nil];
 }
 
 /* ---- buttons ---- */
@@ -724,13 +827,14 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
 
         [defaults setObject:file forKey:lastKey];
         /* a program only counts if the list belongs to this file */
-        *index = [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
+        *index = browser != nil && [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
         *autostart = wantAutostart ? 1 : 0;
         result = strdup([file fileSystemRepresentation]);
     }
     [window orderOut:nil];
     /* the image may be different the next time */
     [browser showPath:nil];
+    [cartridge showPath:nil];
     cu_modal_end();
     return result;
 }
@@ -741,7 +845,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
 
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart)
 {
-    static CUMediaPanel *tapes = nil, *disks = nil;
+    static CUMediaPanel *tapes = nil, *disks = nil, *carts = nil, *rawCarts = nil;
 
     @autoreleasepool {
         CUMediaPanel *panel;
@@ -751,13 +855,28 @@ char *co_media_dialog(const char *title, int kind, int *image_index, int *autost
                 disks = [[CUMediaPanel alloc] initWithName:@"Disk"
                     extensions:[NSArray arrayWithObjects:@"d64", @"d67", @"d71", @"d80", @"d81", @"d82",
                                 @"d1m", @"d2m", @"d4m", @"dhd", @"g64", @"g71", @"g41", @"p64", @"x64", nil]
-                   description:@"Disk images"];
+                   description:@"Disk images" cartridge:NO];
             }
             panel = disks;
+        } else if (kind == CO_MEDIA_CART) {
+            if (carts == nil) {
+                carts = [[CUMediaPanel alloc] initWithName:@"Cartridge"
+                    extensions:[NSArray arrayWithObject:@"crt"] description:@"Cartridge images" cartridge:YES];
+            }
+            panel = carts;
+        } else if (kind == CO_MEDIA_RAW_CART) {
+            if (rawCarts == nil) {
+                rawCarts = [[CUMediaPanel alloc] initWithName:@"RawCartridge"
+                    extensions:[NSArray arrayWithObjects:@"bin", @"rom", @"prg", @"crt", @"reu", @"20", @"40", @"60", @"70",
+                                @"a0", @"b0", nil]
+                   description:@"Cartridge images" cartridge:YES];
+            }
+            panel = rawCarts;
         } else {
             if (tapes == nil) {
                 tapes = [[CUMediaPanel alloc] initWithName:@"Tape"
-                    extensions:[NSArray arrayWithObjects:@"tap", @"t64", nil] description:@"Tape images"];
+                    extensions:[NSArray arrayWithObjects:@"tap", @"t64", nil] description:@"Tape images"
+                    cartridge:NO];
             }
             panel = tapes;
         }

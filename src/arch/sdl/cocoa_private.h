@@ -33,6 +33,8 @@ void      CUPlainTable(NSTableView *table);
 void      CUShowSettings(void);
 void      CUShowSettingsPage(NSString *parent, NSString *title);
 void      CURefreshSettings(void);
+NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */
+BOOL      CURecordShortcut(NSEvent *event);
 
 /* Cut/copy/paste/select all without needing these entries in the menu bar */
 BOOL      CUEditKeyEquivalent(NSEvent *event);

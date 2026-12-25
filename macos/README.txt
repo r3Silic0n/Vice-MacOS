@@ -34,6 +34,10 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Settings > Keyboard Shortcuts: click a shortcut and press the new keys, Delete
+            removes it. They are saved at once, for each emulator separately.
+            Cartridge panel like those for disks and tapes: name, type and chips of the
+            image are shown before it is attached.
 2026-12-25  F12 doesn't open the old text menu on the emulated screen any more, and
             "Define UI keys" is gone with it: everything is in the menu bar.
 2026-12-25  Keyboard mapping "Hungarian (hun)" for the Plus/4 and C16 too, from the

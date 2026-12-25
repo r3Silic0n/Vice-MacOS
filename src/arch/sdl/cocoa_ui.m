@@ -82,7 +82,7 @@ BOOL CUEditKeyEquivalent(NSEvent *event)
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
-    if (CUEditKeyEquivalent(event)) {
+    if (CURecordShortcut(event) || CUEditKeyEquivalent(event)) {
         return YES;
     }
     if (([event modifierFlags] & NSEventModifierFlagCommand)
@@ -109,6 +109,19 @@ BOOL CUEditKeyEquivalent(NSEvent *event)
 
 /* ------------------------------------------------------------------ */
 /* menus generated from VICE's menu tree */
+
+static void setShortcut(NSMenuItem *item, int keychar, int keymod)
+{
+    unichar c = (unichar)keychar;
+
+    if (keychar != 0) {
+        [item setKeyEquivalent:[[NSString stringWithCharacters:&c length:1] lowercaseString]];
+        [item setKeyEquivalentModifierMask:(keymod & CU_MOD_CMD ? NSEventModifierFlagCommand : 0)
+                                           | (keymod & CU_MOD_SHIFT ? NSEventModifierFlagShift : 0)
+                                           | (keymod & CU_MOD_ALT ? NSEventModifierFlagOption : 0)
+                                           | (keymod & CU_MOD_CTRL ? NSEventModifierFlagControl : 0)];
+    }
+}
 
 @interface CUItemRef : NSObject
 @property (assign) void *menu;
@@ -231,25 +244,7 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
         [item setTarget:self];
         [item setAction:@selector(pick:)];
         [item setState:it.checked ? NSControlStateValueOn : NSControlStateValueOff];
-        if (it.keychar != 0) {
-            NSUInteger mask = 0;
-            unichar c = (unichar)it.keychar;
-
-            if (it.keymod & CU_MOD_CMD) {
-                mask |= NSEventModifierFlagCommand;
-            }
-            if (it.keymod & CU_MOD_SHIFT) {
-                mask |= NSEventModifierFlagShift;
-            }
-            if (it.keymod & CU_MOD_ALT) {
-                mask |= NSEventModifierFlagOption;
-            }
-            if (it.keymod & CU_MOD_CTRL) {
-                mask |= NSEventModifierFlagControl;
-            }
-            [item setKeyEquivalent:[[NSString stringWithCharacters:&c length:1] lowercaseString]];
-            [item setKeyEquivalentModifierMask:mask];
-        }
+        setShortcut(item, it.keychar, it.keymod);
     }
     [menu addItem:item];
 }
@@ -280,9 +275,10 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
         }
         if ([section quickScreenshot]) {
             NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Screenshot to Desktop"
-                                                          action:@selector(screenshot:) keyEquivalent:@"s"];
+                                                          action:@selector(screenshot:) keyEquivalent:@""];
+            int mod, keychar = cu_hotkey_of("screenshot-quicksave", &mod);
 
-            [item setKeyEquivalentModifierMask:NSEventModifierFlagCommand | NSEventModifierFlagOption];
+            setShortcut(item, keychar, mod);
             [item setTarget:self];
             [menu addItem:item];
         }

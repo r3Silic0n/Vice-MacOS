@@ -26,6 +26,8 @@
 #ifndef VICE_COCOA_BRIDGE_H
 #define VICE_COCOA_BRIDGE_H
 
+#include <stddef.h>
+
 /* ---- menu model ---------------------------------------------------- */
 
 enum {
@@ -105,6 +107,23 @@ const char *cu_machine_name(void);
 const char *cu_version(void);
 /* malloc()ed, newline separated: "0 title", then the files, then "blocks free" */
 char *cu_image_listing(const char *path);
+char *cu_cart_info(const char *path);
+
+/* keyboard shortcuts, keychar and keymod as in cu_item_t */
+typedef struct {
+    int  action;
+    char name[64];
+    char title[128];
+    int  keychar;           /* 0: none */
+    int  keymod;
+} cu_hotkey_t;
+int   cu_hotkeys(cu_hotkey_t **list);       /* malloc()ed list, returns the length */
+int   cu_hotkey_of(const char *name, int *keymod);
+int   cu_hotkey_possible(int keychar);
+int   cu_hotkey_owner(int keychar, int keymod, char *title, size_t size);
+/* takes it away from its owner and saves the shortcuts; keychar 0 removes it */
+int   cu_hotkey_set(int action, int keychar, int keymod);
+void  cu_hotkeys_default(void);
 
 /* ---- implemented by the AppKit side -------------------------------- */
 
@@ -116,7 +135,8 @@ enum { CO_FILE_OPEN = 0, CO_FILE_OPEN_IN_IMAGE, CO_FILE_SAVE, CO_FILE_DIR };
 /* results are malloc()ed, NULL on cancel */
 char *co_file_dialog(const char *title, int mode, int *image_index);
 /* image_index: 0 or the program chosen (1..); autostart: attach/load or run */
-enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK };
+/* cartridges: always attach. RAW: without a CRT header */
+enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK, CO_MEDIA_CART, CO_MEDIA_RAW_CART };
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart);
 char *co_text_dialog(const char *title, const char *previous);
 int   co_slider_dialog(const char *title, int cur, int min, int max, void (*live)(int));

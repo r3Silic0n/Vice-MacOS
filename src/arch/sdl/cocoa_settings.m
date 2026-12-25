@@ -140,6 +140,7 @@ static NSString *commonPrefix(NSString *title)
 - (NSArray *)children;
 - (CUPage *)child:(NSString *)title;
 - (NSString *)path;                         /* "Drive>Autostart settings" */
+@property (assign) BOOL shortcuts;          /* not from a menu: the keyboard shortcuts */
 @end
 
 @implementation CUPage
@@ -195,6 +196,9 @@ static NSString *commonPrefix(NSString *title)
 
 - (NSString *)path
 {
+    if ([self shortcuts]) {
+        return @"*shortcuts*";
+    }
     if ([self parent] == nil) {
         return @"";
     }
@@ -271,6 +275,7 @@ static const struct {
     { "Joysticks", "gamecontroller.fill", GREEN, "Machine settings>Joystick settings" },
     { "Control Ports", "bolt.horizontal.fill", ORANGE, "Machine settings>Joyport settings" },
     { "Mouse", "cursorarrow", GRAY, "Machine settings>Mouse emulation" },
+    { "Keyboard Shortcuts", "command", INDIGO, NULL },
     { NULL, NULL, 0, NULL },
     { "Drives", "internaldrive.fill", GRAY, "Drive" },
     { "Autostart", "play.fill", GREEN, "Drive>Autostart settings" },
@@ -356,7 +361,8 @@ static BOOL isChoice(const cu_item_t *item)
 /* ------------------------------------------------------------------ */
 /* contents of a page: cards with rows */
 
-enum { ROW_SWITCH, ROW_POPUP, ROW_PAGE, ROW_SLIDER, ROW_NUMBER, ROW_TEXT, ROW_FILE, ROW_VALUE, ROW_ACTION };
+enum { ROW_SWITCH, ROW_POPUP, ROW_PAGE, ROW_SLIDER, ROW_NUMBER, ROW_TEXT, ROW_FILE, ROW_VALUE, ROW_ACTION,
+       ROW_SHORTCUT, ROW_DEFAULT_SHORTCUTS };
 
 @interface CUOption : NSObject
 @property (assign) void *menu;
@@ -374,6 +380,7 @@ enum { ROW_SWITCH, ROW_POPUP, ROW_PAGE, ROW_SLIDER, ROW_NUMBER, ROW_TEXT, ROW_FI
 @public
     cu_item_t it;
 }
+@property (assign) int action;              /* ROW_SHORTCUT */
 @property (assign) int type;
 @property (assign) void *menu;
 @property (assign) int index;
@@ -477,6 +484,78 @@ static CURow *makeRow(void *menu, int index, const cu_item_t *it, CUPage *page)
     return row;
 }
 
+/* all commands that can have a shortcut, in groups */
+static NSArray *makeShortcutCards(void)
+{
+    static const struct {
+        const char *prefix, *title;
+    } groups[] = {
+        { "machine-", "Machine" }, { "pause-", "Machine" }, { "advance-", "Machine" }, { "warp-", "Machine" },
+        { "speed-", "Machine" }, { "monitor-", "Machine" }, { "scpu-", "Machine" }, { "psid-", "Tunes" },
+        { "smart-", "Disk Drives" }, { "drive-", "Disk Drives" }, { "reset-drive", "Disk Drives" },
+        { "fliplist-", "Fliplist" }, { "tape-", "Tape" }, { "cart-", "Cartridge" }, { "printer-", "Printers" },
+        { "edit-", "Keyboard and Joysticks" }, { "swap-", "Keyboard and Joysticks" },
+        { "keyset-", "Keyboard and Joysticks" }, { "mouse-", "Keyboard and Joysticks" },
+        { "snapshot-", "Snapshots and History" }, { "history-", "Snapshots and History" },
+        { "screenshot-", "Display and Recording" }, { "media-", "Display and Recording" },
+        { "fullscreen-", "Display and Recording" }, { "show-", "Display and Recording" },
+        { "restore-", "Display and Recording" }, { "settings-", "Settings" }, { "debug-", "Debugging" },
+        { "help-", "Help" }, { "", "Other" },
+    };
+    NSMutableArray *cards = [NSMutableArray array];
+    CUCard *card = [[CUCard alloc] init];
+    CURow *row = [[CURow alloc] init];
+    cu_hotkey_t *list = NULL;
+    int i, count = cu_hotkeys(&list);
+    size_t g;
+
+    [row setType:ROW_DEFAULT_SHORTCUTS];
+    [row setRaw:@"Restore default shortcuts"];
+    [row setTitle:@"Restore default shortcuts"];
+    [row setValue:@""];
+    [row setEnabled:YES];
+    [card setRows:[NSMutableArray arrayWithObject:row]];
+    [cards addObject:card];
+
+    for (g = 0; g < sizeof groups / sizeof groups[0]; g++) {
+        NSString *title = CUString(groups[g].title);
+
+        if (![title isEqualToString:[card title]]) {
+            card = nil;
+            for (CUCard *other in cards) {
+                if ([title isEqualToString:[other title]]) {
+                    card = other;
+                }
+            }
+        }
+        for (i = 0; i < count; i++) {
+            if (list[i].action < 0 || strncmp(list[i].name, groups[g].prefix, strlen(groups[g].prefix)) != 0) {
+                continue;
+            }
+            if (card == nil) {
+                card = [[CUCard alloc] init];
+                [card setTitle:title];
+                [card setRows:[NSMutableArray array]];
+                [cards addObject:card];
+            }
+            row = [[CURow alloc] init];
+            memset(&row->it, 0, sizeof row->it);
+            row->it.keychar = list[i].keychar;
+            row->it.keymod = list[i].keymod;
+            [row setType:ROW_SHORTCUT];
+            [row setAction:list[i].action];
+            [row setRaw:CUString(list[i].name)];
+            [row setTitle:capitalized(replace(CUString(list[i].title), @"Quiksave", @"Quicksave"))];
+            [row setValue:@""];
+            [row setEnabled:YES];
+            [[card rows] addObject:row];
+            list[i].action = -1;            /* done */
+        }
+    }
+    free(list);
+    return cards;
+}
+
 /* pages that have their own entry on the left are not repeated */
 static NSArray *makeCards(CUPage *page, NSSet *claimed)
 {
@@ -486,6 +565,10 @@ static NSArray *makeCards(CUPage *page, NSSet *claimed)
     CUCard *card = nil;
     NSString *heading = nil;
     int i, count = cu_count(menu);
+
+    if ([page shortcuts]) {
+        return makeShortcutCards();
+    }
 
     for (i = 0; i < count; i++) {
         cu_item_t it;
@@ -713,6 +796,167 @@ static NSColor *shade(CGFloat alpha)
 
 @end
 
+/* ---- recording a shortcut ---- */
+
+NSString *CUShortcutText(int keychar, int keymod)
+{
+    static const struct {
+        int code;
+        const char *name;
+    } names[] = {
+        { 0xf700, "\u2191" }, { 0xf701, "\u2193" }, { 0xf702, "\u2190" }, { 0xf703, "\u2192" },
+        { 0xf727, "Insert" }, { 0xf728, "\u2326" }, { 0xf729, "Home" }, { 0xf72b, "End" },
+        { 0xf72c, "Page Up" }, { 0xf72d, "Page Down" }, { 0x1b, "Esc" }, { 0x0d, "\u21a9" },
+        { 0x09, "Tab" }, { 0x08, "\u232b" }, { 0x20, "Space" },
+    };
+    NSString *key = nil;
+    size_t i;
+
+    if (keychar == 0) {
+        return nil;
+    }
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        if (names[i].code == keychar) {
+            key = CUString(names[i].name);
+        }
+    }
+    if (key == nil) {
+        if (keychar >= 0xf704 && keychar < 0xf704 + 20) {
+            key = [NSString stringWithFormat:@"F%d", keychar - 0xf704 + 1];
+        } else {
+            unichar c = (unichar)keychar;
+
+            key = [[NSString stringWithCharacters:&c length:1] uppercaseString];
+        }
+    }
+    return [NSString stringWithFormat:@"%@%@%@%@%@", keymod & CU_MOD_CTRL ? @"\u2303" : @"",
+            keymod & CU_MOD_ALT ? @"\u2325" : @"", keymod & CU_MOD_SHIFT ? @"\u21e7" : @"",
+            keymod & CU_MOD_CMD ? @"\u2318" : @"", key];
+}
+
+/* Shows a shortcut, and records a new one after a click. The controller gets
+ * shortcutRecorded:, with keychar 0 to remove it. */
+@interface CUShortcutButton : NSButton
+@property (assign) int keychar;
+@property (assign) int keymod;
+@property (copy) NSString *shown;
+- (void)show:(NSString *)text;
+- (void)start;
+- (BOOL)take:(NSEvent *)event;
+- (void)stop;
+@end
+
+static CUShortcutButton *recorder = nil;
+
+@implementation CUShortcutButton
+
+- (void)show:(NSString *)text
+{
+    [self setShown:text];
+    if (recorder != self) {
+        [self setTitle:text != nil ? text : @"None"];
+    }
+}
+
+- (BOOL)acceptsFirstResponder
+{
+    return YES;
+}
+
+- (void)start
+{
+    CUShortcutButton *other = recorder;
+
+    if (other != nil) {
+        [other stop];
+        if (other == self) {
+            return;                         /* clicked again: leave it as it is */
+        }
+    }
+    [[self window] makeFirstResponder:self];
+    recorder = self;
+    [self setTitle:@"Press keys\u2026"];
+}
+
+- (void)stop
+{
+    if (recorder == self) {
+        recorder = nil;
+        [self show:[self shown]];
+    }
+}
+
+- (BOOL)resignFirstResponder
+{
+    [self stop];
+    return [super resignFirstResponder];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)window
+{
+    if (window == nil) {
+        [self stop];
+    }
+    [super viewWillMoveToWindow:window];
+}
+
+- (BOOL)take:(NSEvent *)event
+{
+    NSUInteger flags = [event modifierFlags];
+    NSString *text = [event charactersByApplyingModifiers:0];
+    int mod = 0, c;
+
+    if ([text length] == 0) {
+        text = [event charactersIgnoringModifiers];
+    }
+    c = [text length] > 0 ? [[text lowercaseString] characterAtIndex:0] : 0;
+    mod |= flags & NSEventModifierFlagCommand ? CU_MOD_CMD : 0;
+    mod |= flags & NSEventModifierFlagShift ? CU_MOD_SHIFT : 0;
+    mod |= flags & NSEventModifierFlagOption ? CU_MOD_ALT : 0;
+    mod |= flags & NSEventModifierFlagControl ? CU_MOD_CTRL : 0;
+
+    if (c == 0x1b && mod == 0) {
+        [self stop];
+        return YES;
+    }
+    if (c == 0x7f) {
+        c = 0x08;
+    } else if (c == 0x19) {
+        c = 0x09;
+    }
+    [self stop];
+    [self setKeymod:mod];
+    [self setKeychar:c];
+    if ((c == 0x08 || c == 0xf728) && mod == 0) {
+        [self setKeychar:0];
+    } else if ((flags & NSEventModifierFlagNumericPad) && c < 0xf700) {
+        [self setKeychar:-1];               /* VICE tells these from the other digits */
+    }
+    /* only the left one is used: the right one is AltGr for VICE */
+    if ((mod & CU_MOD_ALT) && (flags & 0x40) && !(flags & 0x20)) {
+        [self setKeychar:-2];
+    }
+    [NSApp sendAction:@selector(shortcutRecorded:) to:[self target] from:self];
+    return YES;
+}
+
+- (void)keyDown:(NSEvent *)event
+{
+    if (recorder != self) {
+        [super keyDown:event];
+    } else {
+        [self take:event];
+    }
+}
+
+@end
+
+/* before the menu bar and the other controls get the keys */
+BOOL CURecordShortcut(NSEvent *event)
+{
+    return recorder != nil && [recorder window] == [event window] && [recorder take:event];
+}
+
 /* the emulation stands still while the knob is held */
 @interface CUSlider : NSSlider
 @end
@@ -939,7 +1183,14 @@ static CUSettingsController *settings = nil;
             }
             continue;
         }
-        for (NSString *path in [CUString(sectionTable[i].paths) componentsSeparatedByString:@"|"]) {
+        if (sectionTable[i].paths == NULL) {
+            CUPage *page = [[CUPage alloc] init];
+
+            [page setShortcuts:YES];
+            [page setTitle:CUString(sectionTable[i].title)];
+            [item setPage:page];
+        }
+        for (NSString *path in sectionTable[i].paths == NULL ? nil : [CUString(sectionTable[i].paths) componentsSeparatedByString:@"|"]) {
             CUPage *page = pageAtPath(path);
 
             if (page != nil) {
@@ -1266,6 +1517,14 @@ static CUSettingsController *settings = nil;
         return;
     }
     [self finishEditing];
+    if ([row type] == ROW_DEFAULT_SHORTCUTS) {
+        if ([self ask:@"Restore the default shortcuts?"
+                 info:@"The shortcuts you have set for this emulator are removed." button:@"Restore"]) {
+            cu_hotkeys_default();
+            [self refresh];
+        }
+        return;
+    }
     if ([row type] == ROW_PAGE) {
         CUPage *page = [row page];
 
@@ -1275,6 +1534,74 @@ static CUSettingsController *settings = nil;
     } else if (!cu_request([row menu], [row index], [[row raw] UTF8String])) {
         [self refused];
     }
+}
+
+- (BOOL)ask:(NSString *)question info:(NSString *)info button:(NSString *)button
+{
+    NSAlert *alert = [[NSAlert alloc] init];
+    BOOL result;
+
+    [alert setMessageText:question];
+    [alert setInformativeText:info];
+    [alert addButtonWithTitle:button != nil ? button : @"OK"];
+    if (button != nil) {
+        [alert addButtonWithTitle:@"Cancel"];
+    }
+    cu_modal_begin();
+    result = [alert runModal] == NSAlertFirstButtonReturn;
+    cu_modal_end();
+    [window makeKeyAndOrderFront:nil];
+    return result;
+}
+
+- (void)shortcutUsed:(CUShortcutButton *)sender
+{
+    if ([[window firstResponder] isKindOfClass:[NSText class]]) {
+        [window makeFirstResponder:list];
+    }
+    [sender start];
+}
+
+- (void)shortcutRecorded:(CUShortcutButton *)sender
+{
+    CURow *row = [self rowFor:sender];
+    int c = [sender keychar], mod = [sender keymod], owner;
+    NSString *text = c > 0 ? CUShortcutText(c, mod) : nil;
+    char title[128];
+
+    [window makeFirstResponder:list];
+    if (row == nil || (c == row->it.keychar && (c == 0 || mod == row->it.keymod))) {
+        return;
+    }
+    if (c == -2) {
+        [self ask:@"Use the left Option key" info:@"VICE doesn't recognize shortcuts with the right one." button:nil];
+        return;
+    }
+    if (c < 0 || (c > 0 && !cu_hotkey_possible(c))) {
+        [self ask:@"This key can't be used in a shortcut" info:@"Try a letter, a digit or a function key." button:nil];
+        return;
+    }
+    if (((c >= 0x20 && c < 0x7f) || c == 0x0d || (c >= 0xf700 && c <= 0xf703)) && !(mod & (CU_MOD_CMD | CU_MOD_ALT | CU_MOD_CTRL))) {
+        [self ask:[NSString stringWithFormat:@"%@ is needed for typing", text]
+             info:@"Press it together with \u2318, \u2325 or \u2303, or use a function key." button:nil];
+        return;
+    }
+    if (mod == CU_MOD_CMD && (c == 'q' || c == 'h' || c == ',')) {
+        [self ask:[NSString stringWithFormat:@"%@ is a shortcut of macOS", text]
+             info:@"Please choose another one." button:nil];
+        return;
+    }
+    owner = c > 0 ? cu_hotkey_owner(c, mod, title, sizeof title) : -1;
+    if (owner >= 0 && owner != [row action]
+        && ![self ask:[NSString stringWithFormat:@"%@ is already used", text]
+                 info:[NSString stringWithFormat:@"It belongs to \u201c%@\u201d, which would have no shortcut then.",
+                       CUString(title)] button:@"Replace"]) {
+        return;
+    }
+    if (!cu_hotkey_set([row action], c, mod)) {
+        NSBeep();
+    }
+    [self refresh];
 }
 
 - (void)popupUsed:(NSPopUpButton *)sender
@@ -1398,6 +1725,9 @@ static CUSettingsController *settings = nil;
             [popup selectItemAtIndex:selected];
             break;
         }
+        case ROW_SHORTCUT:
+            [(CUShortcutButton *)[row control] show:CUShortcutText(row->it.keychar, row->it.keymod)];
+            break;
         case ROW_SLIDER:
             [(NSSlider *)[row control] setIntValue:row->it.number];
             break;
@@ -1598,6 +1928,21 @@ static CUSettingsController *settings = nil;
             [[[row field] cell] setPlaceholderString:@"None"];
             right = [self put:[row field] in:card right:right row:number];
             break;
+
+        case ROW_SHORTCUT: {
+            CUShortcutButton *button = [[CUShortcutButton alloc] initWithFrame:NSMakeRect(0, 0, 120, 24)];
+
+            [button setButtonType:NSButtonTypeMomentaryPushIn];
+            [button setBezelStyle:NSBezelStyleRounded];
+            [button setFont:[NSFont systemFontOfSize:13]];
+            [button setTarget:self];
+            [button setAction:@selector(shortcutUsed:)];
+            [button setTag:tag];
+            [button setToolTip:@"Click, then press the new shortcut. Delete removes it, Esc leaves it as it is."];
+            [row setControl:button];
+            right = [self put:button in:card right:right row:number];
+            break;
+        }
 
         case ROW_FILE:
         case ROW_VALUE: {

@@ -42,6 +42,10 @@
 #include "uimenu.h"
 
 #include "menu_vic20cart.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 /* FIXME: we need an error reporting system, so all this
           stuff can go away. */
@@ -268,7 +272,16 @@ static UI_MENU_CALLBACK(attach_cart_callback)
                 title = "Select 4KiB image";
                 break;
         }
+#ifdef VICE_COCOA_UI
+        {
+            int index, autostart;
+
+            name = cocoa_media_dialog(title, vice_ptr_to_int(param) == CARTRIDGE_CRT
+                                      ? CO_MEDIA_CART : CO_MEDIA_RAW_CART, &index, &autostart);
+        }
+#else
         name = sdl_ui_file_selection_dialog(title, FILEREQ_MODE_CHOOSE_FILE);
+#endif
         if (name != NULL) {
             if (cartridge_attach_image(vice_ptr_to_int(param), name) < 0) {
                 ui_error("Cannot load cartridge image.");
@@ -317,7 +330,16 @@ static UI_MENU_CALLBACK(add_cart_callback)
                 title = "Select 4KiB image";
                 break;
         }
+#ifdef VICE_COCOA_UI
+        {
+            int index, autostart;
+
+            name = cocoa_media_dialog(title, vice_ptr_to_int(param) == CARTRIDGE_CRT
+                                      ? CO_MEDIA_CART : CO_MEDIA_RAW_CART, &index, &autostart);
+        }
+#else
         name = sdl_ui_file_selection_dialog(title, FILEREQ_MODE_CHOOSE_FILE);
+#endif
         if (name != NULL) {
             if (cartridge_attach_add_image(vice_ptr_to_int(param), name) < 0) {
                 ui_error("Cannot load cartridge image.");

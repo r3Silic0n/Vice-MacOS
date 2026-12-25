@@ -28,7 +28,10 @@
 
 #include "vice_sdl.h"
 
+#include "archdep.h"
+#include "cartridge.h"
 #include "charset.h"
+#include "crt.h"
 #include "imagecontents.h"
 #include "diskcontents.h"
 #include "tapecontents.h"
@@ -43,6 +46,7 @@
 #include "ui.h"
 #include "uiactions.h"
 #include "uifonts.h"
+#include "uihotkeys.h"
 #include "uimenu.h"
 #include "util.h"
 #include "version.h"
@@ -102,6 +106,26 @@ static int vhk_to_unicode(uint32_t sym)
         case VHK_KEY_BackSpace: return 0x08;
         default:
             return 0;
+    }
+}
+
+static void hotkey_keys(const ui_action_map_t *map, int *keychar, int *keymod)
+{
+    *keychar = *keymod = 0;
+    if (map != NULL && map->vice_keysym != 0) {
+        *keychar = vhk_to_unicode(map->vice_keysym);
+        if (map->vice_modmask & (VHK_MOD_COMMAND | VHK_MOD_META | VHK_MOD_SUPER)) {
+            *keymod |= CU_MOD_CMD;
+        }
+        if (map->vice_modmask & VHK_MOD_SHIFT) {
+            *keymod |= CU_MOD_SHIFT;
+        }
+        if (map->vice_modmask & (VHK_MOD_ALT | VHK_MOD_OPTION)) {
+            *keymod |= CU_MOD_ALT;
+        }
+        if (map->vice_modmask & VHK_MOD_CONTROL) {
+            *keymod |= CU_MOD_CTRL;
+        }
     }
 }
 
@@ -231,23 +255,7 @@ void cu_get(void *menu, int idx, cu_item_t *out)
     }
 
     if (item->action > ACTION_NONE) {
-        ui_action_map_t *map = ui_action_map_get(item->action);
-
-        if (map != NULL && map->vice_keysym != 0) {
-            out->keychar = vhk_to_unicode(map->vice_keysym);
-            if (map->vice_modmask & (VHK_MOD_COMMAND | VHK_MOD_META | VHK_MOD_SUPER)) {
-                out->keymod |= CU_MOD_CMD;
-            }
-            if (map->vice_modmask & VHK_MOD_SHIFT) {
-                out->keymod |= CU_MOD_SHIFT;
-            }
-            if (map->vice_modmask & (VHK_MOD_ALT | VHK_MOD_OPTION)) {
-                out->keymod |= CU_MOD_ALT;
-            }
-            if (map->vice_modmask & VHK_MOD_CONTROL) {
-                out->keymod |= CU_MOD_CTRL;
-            }
-        }
+        hotkey_keys(ui_action_map_get(item->action), &out->keychar, &out->keymod);
     }
 }
 
@@ -589,6 +597,264 @@ char *cu_image_listing(const char *path)
     image_contents_destroy(contents);
     return out;
 }
+
+/* the header and the chips of a cartridge image, one item in a line:
+ * "label<TAB>value", "=type<TAB>bank<TAB>address<TAB>size" for a chip, or "!text" */
+char *cu_cart_info(const char *path)
+{
+    static const struct {
+        const char *tag, *name;
+        int machine;
+    } tags[] = {
+        { "C64 CARTRIDGE   ", "C64", VICE_MACHINE_C64 },
+        { "C128 CARTRIDGE  ", "C128", VICE_MACHINE_C128 },
+        { "CBM2 CARTRIDGE  ", "CBM-II", VICE_MACHINE_CBM6x0 },
+        { "VIC20 CARTRIDGE ", "VIC-20", VICE_MACHINE_VIC20 },
+        { "PLUS4 CARTRIDGE ", "Plus/4", VICE_MACHINE_PLUS4 },
+    };
+    static const char *const chips[] = { "ROM", "RAM", "Flash", "EEPROM" };
+    const char *machine = NULL;
+    uint8_t start[16];
+    size_t len = 0, size = 1024, i, got;
+    char *out;
+    long length;
+    FILE *fd = fopen(path, "rb");
+
+    if (fd == NULL) {
+        return NULL;
+    }
+    out = malloc(size);
+    out[0] = 0;
+
+#define LINE(...) do {                                          \
+        char *line = lib_msprintf(__VA_ARGS__);                 \
+        size_t n = strlen(line);                                \
+        if (len + n + 2 > size) {                               \
+            size = (len + n) * 2 + 2;                           \
+            out = realloc(out, size);                           \
+        }                                                       \
+        memcpy(out + len, line, n);                             \
+        len += n;                                               \
+        out[len++] = '\n';                                      \
+        out[len] = 0;                                           \
+        lib_free(line);                                         \
+    } while (0)
+
+    got = fread(start, 1, sizeof start, fd);
+    fseek(fd, 0, SEEK_END);
+    length = ftell(fd);
+    fclose(fd);
+
+    for (i = 0; got == sizeof start && i < sizeof tags / sizeof tags[0]; i++) {
+        if (memcmp(start, tags[i].tag, sizeof start) == 0) {
+            machine = tags[i].name;
+        }
+    }
+
+    if (machine == NULL) {
+        LINE("Format\tRaw image, without a header");
+        LINE("Size\t%ld bytes", length);
+        if (length > 2 && length % 1024 == 2) {
+            LINE("Address\t$%04X", start[0] + start[1] * 256u);
+        }
+    } else if (!crt_probe(path)) {
+        LINE("Machine\t%s", machine);
+        LINE("!This cartridge can't be used in this emulator.");
+    } else {
+        crt_header_t header;
+        crt_chip_header_t chip;
+        unsigned long total = 0;
+        int count = 0;
+
+        fd = crt_open(path, &header);
+        if (fd != NULL) {
+            const cartridge_info_t *info = cartridge_get_info_list();
+            int id = header.type, found = 0;
+            char name[33];
+
+            memcpy(name, header.name, 32);
+            name[32] = 0;
+            if (machine_class == VICE_MACHINE_C128 && header.machine == VICE_MACHINE_C128) {
+                id = CARTRIDGE_C128_MAKEID(id);
+            }
+            copy_clean(name, sizeof name, header.name);
+            LINE("Name\t%s", name[0] != 0 ? name : "-");
+            LINE("Machine\t%s", machine);
+            for (; id != 0 && info != NULL && info->name != NULL; info++) {
+                if (info->crtid == id && !found) {
+                    LINE("Type\t%s (%d)", info->name, (int)header.type);
+                    found = 1;
+                }
+            }
+            if (!found) {
+                if (header.type == 0) {
+                    LINE("Type\tGeneric cartridge");
+                } else {
+                    LINE("Type\t%d", (int)header.type);
+                }
+            }
+            if (header.subtype != 0) {
+                LINE("Revision\t%d", (int)header.subtype);
+            }
+            if (header.machine == VICE_MACHINE_C64) {
+                LINE("EXROM\t%s", header.exrom ? "high" : "low");
+                LINE("GAME\t%s", header.game ? "high" : "low");
+            }
+            while (count < 1024 && crt_read_chip_header(&chip, fd) == 0) {
+                long next = ftell(fd) + (long)chip.size + (long)chip.skip;
+
+                LINE("=%s\t%u\t$%04X\t%u kB", chip.type < 4 ? chips[chip.type] : "?",
+                     (unsigned int)chip.bank, (unsigned int)chip.start, (unsigned int)(chip.size + 1023) / 1024);
+                total += chip.size;
+                count++;
+                if (next > length || fseek(fd, next, SEEK_SET) != 0) {
+                    if (next > length) {
+                        LINE("!The file is shorter than it should be.");
+                    }
+                    break;
+                }
+            }
+            LINE("Contents\t%d chip%s, %lu kB", count, count == 1 ? "" : "s", (total + 1023) / 1024);
+            fclose(fd);
+        }
+    }
+#undef LINE
+    return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* keyboard shortcuts */
+
+static uint32_t unicode_to_vhk(int c)
+{
+    uint32_t sym;
+
+    if (c >= 0x20 && c < 0x7f) {
+        return (uint32_t)c;
+    }
+    if (c >= 0xf704 && c < 0xf704 + 20) {
+        return VHK_KEY_F1 + (uint32_t)(c - 0xf704);
+    }
+    /* the others, from the same list as in the other direction */
+    for (sym = 0xff00; c != 0 && sym <= 0xffff; sym++) {
+        if (vhk_to_unicode(sym) == c) {
+            return sym;
+        }
+    }
+    return 0;
+}
+
+int cu_hotkeys(cu_hotkey_t **list)
+{
+    ui_action_info_t *info = ui_action_get_info_list();
+    int i, n = 0, count = 0;
+
+    while (info[n].name != NULL) {
+        n++;
+    }
+    *list = calloc((size_t)n + 1, sizeof **list);
+    for (i = 0; i < n; i++) {
+        const ui_action_map_t *map = ui_action_map_get(info[i].id);
+        cu_hotkey_t *out = *list + count;
+
+        /* only what this user interface can do; quitting belongs to macOS */
+        if (map == NULL || map->handler == NULL || info[i].id == ACTION_QUIT
+            || (map->handler == sdl_ui_activate_item_action && map->menu_item[0] == NULL)
+            || strncmp(info[i].name, "hotkeys-", 8) == 0) {
+            continue;
+        }
+        out->action = info[i].id;
+        snprintf(out->name, sizeof out->name, "%s", info[i].name);
+        snprintf(out->title, sizeof out->title, "%s", info[i].desc);
+        hotkey_keys(map, &out->keychar, &out->keymod);
+        count++;
+    }
+    lib_free(info);
+    return count;
+}
+
+int cu_hotkey_of(const char *name, int *keymod)
+{
+    int keychar;
+
+    hotkey_keys(ui_action_map_get(ui_action_get_id(name)), &keychar, keymod);
+    return keychar;
+}
+
+int cu_hotkey_possible(int keychar)
+{
+    uint32_t sym = unicode_to_vhk(keychar);
+
+    return sym != 0 && ui_hotkeys_arch_keysym_to_arch(sym) != 0;
+}
+
+int cu_hotkey_owner(int keychar, int keymod, char *title, size_t size)
+{
+    int action;
+
+    for (action = ACTION_NONE + 1; action < ACTION_ID_COUNT; action++) {
+        const ui_action_map_t *map = ui_action_map_get(action);
+        int c, mod;
+
+        hotkey_keys(map, &c, &mod);
+        if (c == keychar && mod == keymod) {
+            const char *desc = ui_action_get_desc(action);
+
+            /* defined in the hotkeys file, but nothing happens: free to use */
+            if (map->handler == NULL) {
+                continue;
+            }
+            snprintf(title, size, "%s", desc != NULL ? desc : "?");
+            return action;
+        }
+    }
+    return -1;
+}
+
+int cu_hotkey_set(int action, int keychar, int keymod)
+{
+    uint32_t sym = unicode_to_vhk(keychar), mask = 0;
+    int i;
+
+    if (sdl_menu_state || (keychar != 0 && !cu_hotkey_possible(keychar))) {
+        return 0;
+    }
+    for (i = ACTION_NONE + 1; keychar != 0 && i < ACTION_ID_COUNT; i++) {
+        int c, mod;
+
+        hotkey_keys(ui_action_map_get(i), &c, &mod);
+        if (c == keychar && mod == keymod) {
+            ui_hotkeys_remove_by_action(i);
+        }
+    }
+    if (keychar == 0) {
+        ui_hotkeys_remove_by_action(action);
+    } else {
+        mask |= keymod & CU_MOD_CMD ? KMOD_GUI : 0;
+        mask |= keymod & CU_MOD_SHIFT ? KMOD_SHIFT : 0;
+        mask |= keymod & CU_MOD_ALT ? KMOD_LALT : 0;
+        mask |= keymod & CU_MOD_CTRL ? KMOD_CTRL : 0;
+        ui_hotkeys_update_by_action(action, sym, ui_hotkeys_arch_modmask_from_arch(mask));
+    }
+    if (!ui_hotkeys_save()) {
+        co_sb_note("The shortcuts could not be saved");
+    }
+    return 1;
+}
+
+void cu_hotkeys_default(void)
+{
+    char *path = ui_hotkeys_vhk_full_path_user();
+
+    ui_hotkeys_remove_all();
+    ui_hotkeys_load_vice_default();
+    /* otherwise it would be loaded at the next start */
+    if (archdep_file_exists(path)) {
+        archdep_remove(path);
+    }
+    lib_free(path);
+}
+
 
 /* ------------------------------------------------------------------ */
 /* wrappers returning lib_malloc()ed memory to VICE */

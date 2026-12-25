@@ -50,6 +50,10 @@
 #include "uimenu.h"
 
 #include "menu_c64cart.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 /* attach .bin cartridge image */
@@ -58,7 +62,16 @@ static UI_MENU_CALLBACK(attach_c64_cart_callback)
     char *name = NULL;
 
     if (activated) {
+#ifdef VICE_COCOA_UI
+        {
+            int index, autostart;
+
+            name = cocoa_media_dialog("Attach a cartridge image", vice_ptr_to_int(param) == CARTRIDGE_CRT
+                                      ? CO_MEDIA_CART : CO_MEDIA_RAW_CART, &index, &autostart);
+        }
+#else
         name = sdl_ui_file_selection_dialog("Select cartridge image", FILEREQ_MODE_CHOOSE_FILE);
+#endif
         if (name != NULL) {
             if (cartridge_attach_image(vice_ptr_to_int(param), name) < 0) {
                 ui_error("Cannot load cartridge image.");

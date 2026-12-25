@@ -13,6 +13,8 @@ xcbm2, xcbm5x0, xscpu64, x64dtv and vsid (SID player).
 - Menu bar with every function of the emulators, and a settings window (⌘,)
 - Disk and tape panels: files, the contents of the selected image next to them,
   autostart of any program, drag and drop from the Finder
+- Cartridge panel with the header and the chips of the image
+- Keyboard shortcuts that can be changed in the settings window
 - Status bar with the drives and the tape, each with its own menu
 - Monitor in its own window, with command history
 - PNG screenshots to the Desktop (⌥⌘S), live window resizing, soft reset (⌘R)

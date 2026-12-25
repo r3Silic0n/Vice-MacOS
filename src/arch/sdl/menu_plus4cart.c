@@ -42,6 +42,10 @@
 #include "uimenu.h"
 
 #include "plus4cart.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 static UI_MENU_CALLBACK(attach_cart_callback)
@@ -51,7 +55,16 @@ static UI_MENU_CALLBACK(attach_cart_callback)
 
     if (activated) {
         int action = ACTION_NONE;
+#ifdef VICE_COCOA_UI
+        {
+            int index, autostart;
+
+            name = cocoa_media_dialog("Attach a cartridge image", type == CARTRIDGE_CRT
+                                      ? CO_MEDIA_CART : CO_MEDIA_RAW_CART, &index, &autostart);
+        }
+#else
         name = sdl_ui_file_selection_dialog("Select cartridge image", FILEREQ_MODE_CHOOSE_FILE);
+#endif
         if (name != NULL) {
             if (cartridge_attach_image(type, name) < 0) {
                 ui_error("Cannot load cartridge image.");
