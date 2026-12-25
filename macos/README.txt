@@ -35,6 +35,8 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-26  Settings: arrows instead of the buttons, a click anywhere in the row works.
+            Restoring the default settings and clearing all shortcuts ask first.
 2026-12-26  Status bar: "Rec" is always there. Click on it to record video, sound or
             events; while recording it shows the time, and a click stops it.
 2026-12-26  VSID: the hidden picture is no longer drawn, and the music has a thread of its

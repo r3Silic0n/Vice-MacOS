@@ -769,7 +769,7 @@ static NSColor *shade(CGFloat alpha)
 
 @end
 
-/* a row that opens another page, clickable everywhere */
+/* a row that opens something or does something, clickable everywhere */
 @interface CURowButton : NSButton
 {
     BOOL inside;
@@ -1535,6 +1535,14 @@ static CUSettingsController *settings = nil;
         }
         return;
     }
+    if ([[row raw] isEqualToString:@"Restore default settings"]
+        && ![self ask:@"Restore the default settings?" info:@"All settings of this emulator are changed." button:@"Restore"]) {
+        return;
+    }
+    if ([[row raw] isEqualToString:@"Clear hotkeys"]
+        && ![self ask:@"Remove all shortcuts?" info:@"No command of this emulator will have a shortcut." button:@"Remove"]) {
+        return;
+    }
     if ([row type] == ROW_PAGE) {
         CUPage *page = [row page];
 
@@ -1574,6 +1582,15 @@ static CUSettingsController *settings = nil;
         [window makeFirstResponder:list];
     }
     [sender start];
+}
+
+- (void)shortcutRowUsed:(id)sender
+{
+    CURow *row = [self rowFor:sender];
+
+    if (row != nil) {
+        [self shortcutUsed:(CUShortcutButton *)[row control]];
+    }
 }
 
 - (void)shortcutRecorded:(CUShortcutButton *)sender
@@ -1761,7 +1778,8 @@ static CUSettingsController *settings = nil;
             [[row field] setEnabled:enabled];
         } else {
             [[row field] setTextColor:enabled ? [NSColor secondaryLabelColor] : [NSColor disabledControlTextColor]];
-            [[row field] setToolTip:[[row value] length] > 0 ? [row value] : nil];
+            /* the button above the row gets the mouse */
+            [[row control] setToolTip:[[row value] length] > 0 ? [row value] : nil];
         }
     }
 }
@@ -1794,41 +1812,6 @@ static CUSettingsController *settings = nil;
     return label;
 }
 
-- (NSButton *)pushButton:(NSString *)title tag:(NSInteger)tag
-{
-    NSButton *button = [[NSButton alloc] initWithFrame:NSMakeRect(0, 0, 80, 24)];
-
-    [button setTitle:title];
-    [button setButtonType:NSButtonTypeMomentaryPushIn];
-    [button setBezelStyle:NSBezelStyleRounded];
-    [button setFont:[NSFont systemFontOfSize:13]];
-    [button setTarget:self];
-    [button setAction:@selector(rowUsed:)];
-    [button setTag:tag];
-    [button sizeToFit];
-    return button;
-}
-
-- (NSString *)verbOf:(CURow *)row
-{
-    static NSArray *verbs = nil;
-    NSString *first = [[[row title] componentsSeparatedByString:@" "] objectAtIndex:0];
-    BOOL dialog = row->it.dialog || [[row title] hasSuffix:@" a file"] || [[row title] hasSuffix:@" user keymap"];
-
-    if (verbs == nil) {
-        verbs = [NSArray arrayWithObjects:@"Save", @"Load", @"Start", @"Stop", @"Attach", @"Detach", @"Reset", @"Restore",
-                                          @"Clear", @"Create", @"Connect", @"Disconnect", @"Set", @"Unset", @"Add", @"Remove",
-                                          @"Swap", @"Enable", @"Disable", @"Flush", @"Select", @"Choose", nil];
-    }
-    if (![verbs containsObject:first]) {
-        NSString *title = [[row title] lowercaseString];
-
-        first = [title hasSuffix:@"file"] || [title hasSuffix:@"directory"] ? @"Choose"
-            : dialog ? @"Set" : [title hasSuffix:@"form feed"] ? @"Send" : @"Run";
-    }
-    return dialog ? [first stringByAppendingString:@"\u2026"] : first;
-}
-
 /* place a view at the right side of the row, returns where the next one ends */
 - (CGFloat)put:(NSView *)view in:(NSView *)card right:(CGFloat)right row:(int)number
 {
@@ -1840,12 +1823,42 @@ static CUSettingsController *settings = nil;
     return right - size.width - 8;
 }
 
+- (CGFloat)putChevronIn:(NSView *)card right:(CGFloat)right row:(int)number
+{
+    NSImage *image = symbolImage(@"chevron.right", 11);
+    NSView *chevron;
+
+    if (image != nil) {
+        chevron = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 10, 14)];
+        [(NSImageView *)chevron setImage:image];
+        [(NSImageView *)chevron setContentTintColor:[NSColor tertiaryLabelColor]];
+    } else {
+        chevron = CULabel(@"\u203a", [NSFont systemFontOfSize:15]);
+    }
+    return [self put:chevron in:card right:right row:number];
+}
+
+- (CURowButton *)coverRow:(CURow *)row tag:(NSInteger)tag number:(int)number width:(CGFloat)width
+{
+    CURowButton *button = [[CURowButton alloc] initWithFrame:NSMakeRect(0, number * rowHeight, width, rowHeight)];
+
+    [button setTitle:[row title]];
+    [button setButtonType:NSButtonTypeMomentaryPushIn];
+    [button setBordered:NO];
+    [button setTarget:self];
+    [button setAction:@selector(rowUsed:)];
+    [button setTag:tag];
+    [button setAutoresizingMask:NSViewWidthSizable];
+    return button;
+}
+
 - (void)addRow:(CURow *)row to:(CUCardView *)card number:(int)number
 {
     CGFloat width = NSWidth([card frame]), right = width - rowMargin;
     NSInteger tag = (NSInteger)[rows count];
     NSTextField *label = CULabel([row title], [NSFont systemFontOfSize:13]);
     CGFloat free = right - rowMargin - NSWidth([label frame]) - 8;     /* beside the title */
+    CURowButton *cover = nil;
 
     [rows addObject:row];
     switch ([row type]) {
@@ -1883,35 +1896,6 @@ static CUSettingsController *settings = nil;
             [popup setFrameSize:NSMakeSize(MIN(MAX(NSWidth([popup frame]), 90), 250), NSHeight([popup frame]))];
             [row setControl:popup];
             right = [self put:popup in:card right:right row:number];
-            break;
-        }
-
-        case ROW_LINK:
-        case ROW_PAGE: {
-            CURowButton *button = [[CURowButton alloc] initWithFrame:NSMakeRect(0, number * rowHeight, width, rowHeight)];
-            NSImage *image = symbolImage(@"chevron.right", 11);
-            NSView *chevron;
-
-            [button setTitle:[row title]];
-            [button setButtonType:NSButtonTypeMomentaryPushIn];
-            [button setBordered:NO];
-            [button setTarget:self];
-            [button setAction:@selector(rowUsed:)];
-            [button setTag:tag];
-            [button setAutoresizingMask:NSViewWidthSizable];
-            [row setControl:button];
-            if (image != nil) {
-                chevron = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, 10, 14)];
-                [(NSImageView *)chevron setImage:image];
-                [(NSImageView *)chevron setContentTintColor:[NSColor tertiaryLabelColor]];
-            } else {
-                chevron = CULabel(@"\u203a", [NSFont systemFontOfSize:15]);
-            }
-            right = [self put:chevron in:card right:right row:number];
-            if ([[row value] length] > 0) {
-                [row setField:[self valueLabel:170]];
-                right = [self put:[row field] in:card right:right row:number];
-            }
             break;
         }
 
@@ -1955,35 +1939,31 @@ static CUSettingsController *settings = nil;
             CUShortcutButton *button = [[CUShortcutButton alloc] initWithFrame:NSMakeRect(0, 0, 120, 24)];
 
             [button setButtonType:NSButtonTypeMomentaryPushIn];
-            [button setBezelStyle:NSBezelStyleRounded];
+            [button setBordered:NO];
+            [button setAlignment:NSTextAlignmentRight];
             [button setFont:[NSFont systemFontOfSize:13]];
             [button setTarget:self];
             [button setAction:@selector(shortcutUsed:)];
             [button setTag:tag];
-            [button setToolTip:@"Click, then press the new shortcut. Delete removes it, Esc leaves it as it is."];
             [row setControl:button];
+            right = [self putChevronIn:card right:right row:number];
             right = [self put:button in:card right:right row:number];
+            cover = [self coverRow:row tag:tag number:number width:width];
+            [cover setAction:@selector(shortcutRowUsed:)];
+            [cover setToolTip:@"Click, then press the new shortcut. Delete removes it, Esc leaves it as it is."];
             break;
         }
 
-        case ROW_FILE:
-        case ROW_VALUE: {
-            NSButton *button = [self pushButton:[row type] == ROW_FILE ? @"Choose\u2026" : @"Change\u2026" tag:tag];
-
-            [row setControl:button];
-            right = [self put:button in:card right:right row:number];
-            [row setField:[self valueLabel:MIN(MAX(free - NSWidth([button frame]) - 8, 50), 230)]];
-            right = [self put:[row field] in:card right:right row:number];
+        default:
+            /* everything else opens a page, a window or a panel, or does something at once */
+            cover = [self coverRow:row tag:tag number:number width:width];
+            [row setControl:cover];
+            right = [self putChevronIn:card right:right row:number];
+            if ([row type] == ROW_FILE || [row type] == ROW_VALUE || [[row value] length] > 0) {
+                [row setField:[self valueLabel:MIN(MAX(free - 26, 50), 250)]];
+                right = [self put:[row field] in:card right:right row:number];
+            }
             break;
-        }
-
-        default: {
-            NSButton *button = [self pushButton:[self verbOf:row] tag:tag];
-
-            [row setControl:button];
-            right = [self put:button in:card right:right row:number];
-            break;
-        }
     }
 
     [label setToolTip:NSWidth([label frame]) > right - rowMargin ? [row title] : nil];
@@ -1991,8 +1971,11 @@ static CUSettingsController *settings = nil;
     [label setAutoresizingMask:NSViewWidthSizable];
     [[label cell] setLineBreakMode:NSLineBreakByTruncatingTail];
     [card addSubview:label];
-    if ([row type] == ROW_PAGE || [row type] == ROW_LINK) {
-        [card addSubview:[row control]];    /* on top, it gets all clicks */
+    if (cover != nil) {
+        [card addSubview:cover];            /* on top, it gets all clicks */
+        if ([label toolTip] != nil && [cover toolTip] == nil) {
+            [cover setToolTip:[label toolTip]];
+        }
     }
     [row setLabel:label];
     [[row control] setAccessibilityLabel:[row title]];
