@@ -78,6 +78,24 @@ BOOL CUEditKeyEquivalent(NSEvent *event)
     return action != NULL && [NSApp sendAction:action to:nil from:nil];
 }
 
+/* the emulator's window handles its shortcuts itself, the others need this */
+BOOL CUPauseShortcut(NSEvent *event)
+{
+    NSUInteger flags = [event modifierFlags];
+    NSString *key = [[event charactersIgnoringModifiers] lowercaseString];
+    int mod, keychar = cu_hotkey_of("pause-toggle", &mod);
+    int pressed = (flags & NSEventModifierFlagCommand ? CU_MOD_CMD : 0)
+                  | (flags & NSEventModifierFlagShift ? CU_MOD_SHIFT : 0)
+                  | (flags & NSEventModifierFlagOption ? CU_MOD_ALT : 0)
+                  | (flags & NSEventModifierFlagControl ? CU_MOD_CTRL : 0);
+
+    if (keychar == 0 || (mod & (CU_MOD_CMD | CU_MOD_CTRL)) == 0 || pressed != mod
+        || [key length] != 1 || [key characterAtIndex:0] != keychar) {
+        return NO;
+    }
+    return [event isARepeat] || cu_command(CU_CMD_PAUSE, 0, 0);
+}
+
 @implementation CUWindow
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event
@@ -90,7 +108,7 @@ BOOL CUEditKeyEquivalent(NSEvent *event)
         [self performClose:nil];
         return YES;
     }
-    return [super performKeyEquivalent:event];
+    return CUPauseShortcut(event) || [super performKeyEquivalent:event];
 }
 
 @end
@@ -185,10 +203,25 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
 
 @implementation CUMenuController
 
+/* The emulator's window gets the shortcuts through SDL. If AppKit finds them in
+ * the menu as well, everything would happen twice, and a switch not at all. */
+- (BOOL)comesFromShortcut:(NSMenuItem *)item
+{
+    NSEvent *event = [NSApp currentEvent];
+
+    return [event type] == NSEventTypeKeyDown && [[item keyEquivalent] length] > 0
+        && ([event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
+        && [[[event charactersIgnoringModifiers] lowercaseString] isEqualToString:[item keyEquivalent]]
+        && ![[NSApp keyWindow] isKindOfClass:[CUWindow class]];
+}
+
 - (void)pick:(NSMenuItem *)sender
 {
     CUItemRef *ref = [sender representedObject];
 
+    if ([self comesFromShortcut:sender]) {
+        return;
+    }
     if (!cu_request([ref menu], [ref index], [[ref title] UTF8String])) {
         NSBeep();
     }
@@ -356,6 +389,9 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
 
 - (void)screenshot:(id)sender
 {
+    if ([self comesFromShortcut:sender]) {
+        return;
+    }
     if (!cu_command(CU_CMD_SCREENSHOT, 0, 0)) {
         NSBeep();
     }
@@ -367,6 +403,14 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
 }
 
 @end
+
+NSMenu *CUMenuOf(void *handle, NSString *title)
+{
+    CUMenu *menu = makeMenu(title);
+
+    addSection(menu, handle, nil);
+    return menu;
+}
 
 /* ------------------------------------------------------------------ */
 /* menu bar */
@@ -637,6 +681,7 @@ void co_state_changed(void)
 {
     @autoreleasepool {
         CURefreshSettings();
+        CURefreshLevels();
     }
 }
 

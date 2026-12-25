@@ -48,6 +48,9 @@ void uistatusbar_close(void);
 void uistatusbar_close_vdc(void);
 void uistatusbar_draw(void);
 void uistatusbar_realize(void);
+#ifdef VICE_COCOA_UI
+void uistatusbar_paused(void);
+#endif
 
 int uistatusbar_init_resources(void);
 

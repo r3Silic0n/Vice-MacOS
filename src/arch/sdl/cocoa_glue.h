@@ -37,6 +37,7 @@ int   cocoa_message(const char *title, const char *message, int mode);
 /* 0: not there, 1: true drive emulation, 2: only the virtual device */
 int   cocoa_drive_state(int number, int enabled);
 extern int cocoa_live_resize;               /* the user is dragging a window border */
+void  cocoa_show_recording(void);
 void *cocoa_window(SDL_Window *window);     /* NSWindow */
 
 /* called by the callbacks of menu entries when they are asked for their value */

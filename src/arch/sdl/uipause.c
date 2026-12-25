@@ -36,6 +36,7 @@
 #include "ui.h"
 #include "uiapi.h"
 #include "uimenu.h"
+#include "uistatusbar.h"
 #include "vsync.h"
 
 /* ----------------------------------------------------------------- */
@@ -45,6 +46,9 @@ static int is_paused = 0;
 
 bool ui_pause_loop_iteration(void)
 {
+#ifdef VICE_COCOA_UI
+    uistatusbar_paused();
+#endif
     ui_dispatch_events();
     SDL_Delay(10);
 

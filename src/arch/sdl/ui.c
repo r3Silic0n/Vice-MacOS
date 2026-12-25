@@ -278,6 +278,14 @@ void ui_dispatch_events(void)
                 && (e.key.keysym.sym == SDLK_q || e.key.keysym.sym == SDLK_COMMA)) {
                 continue;
             }
+            /* a shortcut held a bit longer must not switch back and forth */
+            if (e.key.repeat) {
+                const ui_action_map_t *map = ui_action_map_get_by_arch_hotkey(e.key.keysym.sym, e.key.keysym.mod);
+
+                if (map != NULL && map->action != ACTION_ADVANCE_FRAME) {
+                    continue;
+                }
+            }
         }
 #endif
 

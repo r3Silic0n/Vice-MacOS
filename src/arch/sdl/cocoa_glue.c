@@ -29,12 +29,14 @@
 #include "vice_sdl.h"
 
 #include "archdep.h"
+#include "autostart.h"
 #include "cartridge.h"
 #include "charset.h"
 #include "crt.h"
 #include "imagecontents.h"
 #include "diskcontents.h"
 #include "tapecontents.h"
+#include "tapeport.h"
 #include "interrupt.h"
 #include "joy.h"
 #include "keyboard.h"
@@ -42,6 +44,9 @@
 #include "machine.h"
 #include "menu_common.h"
 #include "resources.h"
+#include "screenshot.h"
+#include "sid.h"
+#include "sid-resources.h"
 #include "sound.h"
 #include "ui.h"
 #include "uiactions.h"
@@ -50,6 +55,8 @@
 #include "uimenu.h"
 #include "util.h"
 #include "version.h"
+#include "vice-event.h"
+#include "video.h"
 #include "vhkkeysyms.h"
 #include "videoarch.h"
 #include "vsync.h"
@@ -267,6 +274,23 @@ static int pending_idx;
 static char pending_title[200];
 static int pending_action = ACTION_NONE;
 static int pending_tde = 0;                 /* unit number */
+static void stop_recording(void);
+static int pending_stop = 0;                /* recording */
+static char *pending_program = NULL;        /* image with a program to start */
+static int pending_number = 0, pending_unit = 0, pending_drive = 0;
+
+int cu_autostart(const char *path, int unit, int drive, int number)
+{
+    if (sdl_menu_state) {
+        return 0;
+    }
+    lib_free(pending_program);
+    pending_program = lib_strdup(path);
+    pending_number = number;
+    pending_unit = unit;
+    pending_drive = drive;
+    return 1;
+}
 
 int cu_request(void *menu, int idx, const char *title)
 {
@@ -336,6 +360,10 @@ int cu_command(int cmd, int unit, int drive)
         pending_tde = unit;
         return 1;
     }
+    if (cmd == CU_CMD_STOP_RECORDING) {
+        pending_stop = 1;
+        return 1;
+    }
     switch (cmd) {
         case CU_CMD_DRIVE_ATTACH:   action = ui_action_id_drive_attach(unit, drive); break;
         case CU_CMD_DRIVE_DETACH:   action = ui_action_id_drive_detach(unit, drive); break;
@@ -350,6 +378,8 @@ int cu_command(int cmd, int unit, int drive)
         case CU_CMD_TAPE_RESETCNT:  action = ACTION_TAPE_RESET_COUNTER_1; break;
         case CU_CMD_WARP:           action = ACTION_WARP_MODE_TOGGLE; break;
         case CU_CMD_PAUSE:          action = ACTION_PAUSE_TOGGLE; break;
+        case CU_CMD_JOY_SWAP:       action = ACTION_SWAP_CONTROLPORT_TOGGLE; break;
+        case CU_CMD_JOY_KEYSET:     action = ACTION_KEYSET_JOYSTICK_TOGGLE; break;
         case CU_CMD_SCREENSHOT:     action = ACTION_SCREENSHOT_QUICKSAVE; break;
         default: break;
     }
@@ -416,6 +446,194 @@ int cocoa_drive_state(int number, int enabled)
     return 2;
 }
 
+/* ------------------------------------------------------------------ */
+/* joysticks and recording */
+
+int cu_joy_swapped(void)
+{
+    int on = 0;
+
+    resources_get_int("JoysticksAreSwapped", &on);
+    return on ? 1 : 0;
+}
+
+int cu_joy_keyset(void)
+{
+    int on = 0;
+
+    resources_get_int("KeySetEnable", &on);
+    return on ? 1 : 0;
+}
+
+static void stop_recording(void)
+{
+    if (event_record_active()) {
+        event_record_stop();
+    }
+    if (screenshot_is_recording()) {
+        screenshot_stop_recording();
+    }
+    if (sound_is_recording()) {
+        sound_stop_recording();
+    }
+}
+
+/* for each frame, and all the time while the emulation is paused */
+void cocoa_show_recording(void)
+{
+    co_sb_recording(event_record_active() ? CO_REC_EVENTS
+                    : screenshot_is_recording() ? CO_REC_VIDEO
+                    : sound_is_recording() ? CO_REC_SOUND : CO_REC_NONE);
+}
+
+/* ------------------------------------------------------------------ */
+/* volume, filter and picture controls */
+
+/* returns the entry, or NULL if there is no such resource in this emulator */
+static cu_level_t *add_level(cu_level_t *out, int *count, const char *title, const char *prefix, const char *resource,
+                             int min, int max, double low, double high, const char *format)
+{
+    cu_level_t *level = out + *count;
+
+    snprintf(level->resource, sizeof level->resource, "%s%s", prefix, resource);
+    if (*count >= CU_LEVELS_MAX || resources_query_type(level->resource) != RES_INTEGER
+        || resources_get_int(level->resource, &level->value) < 0) {
+        return NULL;
+    }
+    level->standard = level->value;
+    resources_get_default_value(level->resource, &level->standard);
+    snprintf(level->title, sizeof level->title, "%s", title);
+    snprintf(level->format, sizeof level->format, "%s", format);
+    level->min = min;
+    level->max = max;
+    level->low = low;
+    level->high = high;
+    level->power = 1;
+    level->enabled = 1;
+    (*count)++;
+    return level;
+}
+
+static const char *chip_name(void)
+{
+    if (machine_class == VICE_MACHINE_VSID || sdl_active_canvas == NULL
+        || sdl_active_canvas->videoconfig == NULL) {
+        return NULL;
+    }
+    return sdl_active_canvas->videoconfig->chip_name;
+}
+
+int cu_crt_filter(char *resource, size_t size)
+{
+    const char *chip = chip_name();
+    int filter = 0;
+
+    if (chip == NULL) {
+        return -1;
+    }
+    snprintf(resource, size, "%sFilter", chip);
+    if (resources_get_int(resource, &filter) < 0) {
+        return -1;
+    }
+    return filter == VIDEO_FILTER_CRT ? 1 : 0;
+}
+
+static int sound_levels(cu_level_t *out)
+{
+    int n = 0, cart = 1, engine = -1, model = 0;
+    cu_level_t *level;
+
+    add_level(out, &n, "Volume", "", "SoundVolume", 0, 100, 0, 100, "%.0f%%");
+    level = add_level(out, &n, "CB2 low pass", "", "CB2Lowpass", 1, 48000, 1, 48000, "%.0f");
+    if (level != NULL) {
+        level->power = 3.81184;     /* the default is at three quarters */
+    }
+
+    /* the SID is an option in some machines */
+    if (resources_query_type("SidCart") == RES_INTEGER) {
+        resources_get_int("SidCart", &cart);
+    }
+    if (!cart || resources_query_type("SidEngine") != RES_INTEGER) {
+        return n;
+    }
+    resources_get_int("SidEngine", &engine);
+    resources_get_int("SidModel", &model);
+    model = model == SID_MODEL_8580 || model == SID_MODEL_8580D;
+
+#ifdef HAVE_RESID
+    if (engine == SID_ENGINE_RESID && !model) {
+        add_level(out, &n, "Filter passband", "SidResid", "Passband", RESID_6581_PASSBAND_MIN, RESID_6581_PASSBAND_MAX,
+                  RESID_6581_PASSBAND_MIN, RESID_6581_PASSBAND_MAX, "%.0f%%");
+        add_level(out, &n, "Filter gain", "SidResid", "Gain", RESID_6581_FILTER_GAIN_MIN, RESID_6581_FILTER_GAIN_MAX,
+                  RESID_6581_FILTER_GAIN_MIN, RESID_6581_FILTER_GAIN_MAX, "%.0f%%");
+        add_level(out, &n, "Filter bias", "SidResid", "FilterBias", RESID_6581_FILTER_BIAS_MIN, RESID_6581_FILTER_BIAS_MAX,
+                  -5, 5, "%+.2f mV");
+    }
+#ifdef HAVE_NEW_8580_FILTER
+    if (engine == SID_ENGINE_RESID && model) {
+        add_level(out, &n, "Filter passband", "SidResid8580", "Passband", RESID_8580_PASSBAND_MIN, RESID_8580_PASSBAND_MAX,
+                  RESID_8580_PASSBAND_MIN, RESID_8580_PASSBAND_MAX, "%.0f%%");
+        add_level(out, &n, "Filter gain", "SidResid8580", "Gain", RESID_8580_FILTER_GAIN_MIN, RESID_8580_FILTER_GAIN_MAX,
+                  RESID_8580_FILTER_GAIN_MIN, RESID_8580_FILTER_GAIN_MAX, "%.0f%%");
+        add_level(out, &n, "Filter bias", "SidResid8580", "FilterBias", RESID_8580_FILTER_BIAS_MIN, RESID_8580_FILTER_BIAS_MAX,
+                  -5, 5, "%+.2f mV");
+    }
+#endif
+#endif
+#ifdef HAVE_RESIDFP
+    if (engine == SID_ENGINE_RESIDFP) {
+        if (model) {
+            add_level(out, &n, "Filter curve", "SidResid8580", "FilterCurve",
+                      RESIDFP_8580_FILTER_CURVE_MIN, RESIDFP_8580_FILTER_CURVE_MAX, 0, 1, "%.2f");
+        } else {
+            add_level(out, &n, "Filter curve", "SidResid6581", "FilterCurve",
+                      RESIDFP_6581_FILTER_CURVE_MIN, RESIDFP_6581_FILTER_CURVE_MAX, 0, 1, "%.2f");
+            add_level(out, &n, "Filter range", "SidResid6581", "FilterRange",
+                      RESIDFP_6581_FILTER_RANGE_MIN, RESIDFP_6581_FILTER_RANGE_MAX, 0, 1, "%.2f");
+        }
+        add_level(out, &n, "Mixed waveforms", "SidResid", "CombinedWaveformStrength",
+                  RESIDFP_COMBINED_WAVEFORM_STRENGTH_MIN, RESIDFP_COMBINED_WAVEFORM_STRENGTH_MAX, 0, 2, "%.0f");
+    }
+#endif
+    return n;
+}
+
+static int picture_levels(cu_level_t *out)
+{
+    const char *chip = chip_name();
+    char filter[64];
+    int n = 0, i, standard = MACHINE_SYNC_PAL, colors, crt = cu_crt_filter(filter, sizeof filter);
+
+    if (chip == NULL) {
+        return 0;
+    }
+    if (resources_query_type("MachineVideoStandard") == RES_INTEGER) {
+        resources_get_int("MachineVideoStandard", &standard);
+    }
+    add_level(out, &n, "Brightness", chip, "ColorBrightness", 0, 2000, 0, 200, "%.0f%%");
+    add_level(out, &n, "Contrast", chip, "ColorContrast", 0, 2000, 0, 200, "%.0f%%");
+    add_level(out, &n, "Saturation", chip, "ColorSaturation", 0, 2000, 0, 200, "%.0f%%");
+    add_level(out, &n, "Tint", chip, "ColorTint", 0, 2000, -25, 25, "%+.1f%%");
+    add_level(out, &n, "Gamma", chip, "ColorGamma", 0, 4000, 0, 4, "%.2f");
+    colors = n;
+    add_level(out, &n, "Blur", chip, "PALBlur", 0, 1000, 0, 100, "%.0f%%");
+    add_level(out, &n, "Scan lines", chip, "PALScanLineShade", 0, 1000, 0, 100, "%.0f%%");
+    if (machine_class != VICE_MACHINE_PET && machine_class != VICE_MACHINE_CBM6x0
+        && standard != MACHINE_SYNC_NTSC && standard != MACHINE_SYNC_NTSCOLD) {
+        add_level(out, &n, "Odd line phase", chip, "PALOddLinePhase", 0, 2000, -25, 25, "%+.1f\302\260");
+        add_level(out, &n, "Odd line offset", chip, "PALOddLineOffset", 0, 2000, -50, 50, "%+.0f%%");
+    }
+    for (i = colors; i < n; i++) {
+        out[i].enabled = crt == 1;
+    }
+    return n;
+}
+
+int cu_levels(int kind, cu_level_t *out)
+{
+    return kind == CU_LEVELS_SOUND ? sound_levels(out) : picture_levels(out);
+}
+
 int cocoa_live_resize = 0;
 
 void cu_live_resize(int active)
@@ -437,6 +655,9 @@ void cocoa_run_pending(void)
         pending_menu = NULL;
         pending_action = ACTION_NONE;
         pending_tde = 0;
+        pending_stop = 0;
+        lib_free(pending_program);
+        pending_program = NULL;
         entered.edit = CU_EDIT_NONE;
         lib_free(entered.text);
         entered.text = NULL;
@@ -463,6 +684,27 @@ void cocoa_run_pending(void)
         pending_tde = 0;
         toggle_true_drive(unit);
         co_state_changed();
+    }
+
+    if (pending_stop) {
+        pending_stop = 0;
+        stop_recording();
+        co_state_changed();
+    }
+
+    if (pending_program != NULL) {
+        char *path = pending_program;
+        unsigned int number = (unsigned int)pending_number;
+        int result;
+
+        pending_program = NULL;
+        ui_pause_disable();
+        result = pending_unit == 1 ? autostart_tape(path, NULL, number, AUTOSTART_MODE_RUN, TAPEPORT_PORT_1)
+            : autostart_disk(pending_unit, pending_drive, path, NULL, number, AUTOSTART_MODE_RUN);
+        if (result < 0) {
+            co_sb_note("The program could not be started");
+        }
+        lib_free(path);
     }
 
     if (pending_action > ACTION_NONE) {

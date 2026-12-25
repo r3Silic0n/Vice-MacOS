@@ -34,6 +34,12 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  More in the status bar, still in one line: joysticks, recording time, and
+            icons for the picture and the sound with sliders in a pop-over, which work
+            while a program runs. Right click on a drive or the tape: contents of the
+            image, a click starts the program. Tapeport devices in the tape menu.
+            Command-P: "Paused" is shown at once, holding the keys a bit longer does
+            not continue the emulation, works in the settings window too.
 2026-12-25  Dropped files are opened in another way, nothing happened after the drop.
 2026-12-25  Fixed: files could not be dropped on the right side of the cartridge panel.
 2026-12-25  Settings > Keyboard Shortcuts: click a shortcut and press the new keys, Delete

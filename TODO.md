@@ -5,10 +5,10 @@ sources of the two user interfaces (2026-12-25).
 
 ## Main window and everyday use
 
-- [ ] Volume slider in the status bar
-- [ ] CRT and colour sliders below the picture, usable while a program runs
-- [ ] Joystick directions and buttons in the status bar
-- [ ] Recording in the status bar: what is being recorded, elapsed time, stop button
+- [x] Volume slider in the status bar
+- [x] CRT and colour sliders in a pop-over, usable while a program runs
+- [x] Joystick directions and buttons in the status bar
+- [x] Recording in the status bar: what is being recorded, elapsed time, stop button
 - [ ] "Attach read-only" in the disk and tape panels
 
 ## Disks

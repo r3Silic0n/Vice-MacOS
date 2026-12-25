@@ -33,6 +33,9 @@ void      CUPlainTable(NSTableView *table);
 void      CUShowSettings(void);
 void      CUShowSettingsPage(NSString *parent, NSString *title);
 void      CURefreshSettings(void);
+void      CURefreshLevels(void);
+NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
+BOOL      CUPauseShortcut(NSEvent *event);
 NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */
 BOOL      CURecordShortcut(NSEvent *event);
 

@@ -33,6 +33,7 @@
 #include <stdbool.h>
 
 #include "drive.h"
+#include "joyport.h"
 #include "kbd.h"
 #include "keyboard.h"
 #include "log.h"
@@ -148,6 +149,7 @@ static void display_speed(void)
 
 #ifdef VICE_COCOA_UI
     co_sb_speed((int)(vsync_metric_cpu_percent + 0.5), (int)(vsync_metric_emulated_fps + 0.5), vsync_metric_warp_enabled, ui_pause_active());
+    cocoa_show_recording();
     display_tape();
 #endif
     sep = ui_pause_active() ? ('P' | 0x80) : vsync_metric_warp_enabled ? ('W' | 0x80) : '/';
@@ -393,10 +395,25 @@ void ui_display_event_time(unsigned int current, unsigned int total)
 /* Joystick UI */
 void ui_display_joyport(uint16_t *joyport)
 {
+#ifdef VICE_COCOA_UI
+    int port;
+
+    for (port = 0; port < JOYPORT_MAX_PORTS && port < CO_JOYPORTS; port++) {
+        co_sb_joyport(port, joyport_port_is_active(port), joyport[port + 1]);
+    }
+#endif
 #ifdef SDL_DEBUG
     fprintf(stderr, "%s: %04x %04x %04x %04x %04x %04x %04x %04x %04x %04x\n", __func__, joyport[0], joyport[1], joyport[2], joyport[3], joyport[4], joyport[5], joyport[6], joyport[7], joyport[8], joyport[9]);
 #endif
 }
+
+#ifdef VICE_COCOA_UI
+/* nothing is drawn while the emulation is paused, but the native bar is there */
+void uistatusbar_paused(void)
+{
+    display_speed();
+}
+#endif
 
 /* Volume UI */
 void ui_display_volume(int vol)

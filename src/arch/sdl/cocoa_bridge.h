@@ -88,11 +88,31 @@ enum {
     CU_CMD_TAPE_ATTACH, CU_CMD_TAPE_DETACH, CU_CMD_TAPE_PLAY, CU_CMD_TAPE_STOP,
     CU_CMD_TAPE_REWIND, CU_CMD_TAPE_FFWD, CU_CMD_TAPE_RECORD, CU_CMD_TAPE_RESETCNT,
     CU_CMD_WARP, CU_CMD_PAUSE, CU_CMD_SCREENSHOT,
-    CU_CMD_DRIVE_TDE
+    CU_CMD_DRIVE_TDE, CU_CMD_JOY_SWAP, CU_CMD_JOY_KEYSET, CU_CMD_STOP_RECORDING
 };
 int   cu_command(int cmd, int unit, int drive);
 
 int   cu_true_drive(int unit);              /* unit 8-11: true drive emulation on? */
+int   cu_joy_swapped(void);
+int   cu_joy_keyset(void);
+/* start a program of an image, number as in the listing (1..); unit 1: tape */
+int   cu_autostart(const char *path, int unit, int drive, int number);
+
+/* sliders of the pop-overs of the status bar */
+enum { CU_LEVELS_SOUND = 0, CU_LEVELS_PICTURE };
+typedef struct {
+    char   title[48];
+    char   resource[64];
+    char   format[12];      /* printf format for the value shown, a double */
+    int    value, min, max, standard;
+    double low, high;       /* what is shown for min and max */
+    double power;           /* 1: linear */
+    int    enabled;
+} cu_level_t;
+#define CU_LEVELS_MAX 12
+int   cu_levels(int kind, cu_level_t *out);
+/* CRT emulation of the active screen: -1 not available, 0 off, 1 on */
+int   cu_crt_filter(char *resource, size_t size);
 
 /* Called around everything that blocks the emulator's main loop. */
 void  cu_modal_begin(void);
@@ -150,6 +170,7 @@ void  co_poll_hide(void);
 
 /* status bar */
 #define CO_STATUSBAR_HEIGHT 24
+#define CO_JOYPORTS 10
 void  co_sb_update(void *nswindow, int visible);
 void  co_sb_speed(int percent, int fps, int warp, int paused);
 /* enabled: 1 emulated drive, 2 virtual device (no true drive emulation) */
@@ -159,6 +180,9 @@ void  co_sb_drive_led(int unit, int drive, int led1, int led2);
 void  co_sb_drive_image(int unit, int drive, const char *image);
 void  co_sb_tape(int enabled, int motor, int control, int counter);
 void  co_sb_tape_image(const char *image);
+void  co_sb_joyport(int port, int available, int state);    /* port: 0.. */
+enum { CO_REC_NONE = 0, CO_REC_SOUND, CO_REC_VIDEO, CO_REC_EVENTS };
+void  co_sb_recording(int kind);            /* called for each frame */
 void  co_sb_note(const char *text);         /* shown for a few seconds */
 void  co_sb_message(const char *text);      /* CPU jam etc., NULL to clear */
 
