@@ -34,6 +34,8 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Keyboard mapping "Hungarian (hun)" for the Plus/4 and C16 too, from the
+            positional keymap of the Cocoa version.
 2026-12-25  Keyboard mapping "Hungarian (hun)" for the C64, SuperCPU and DTV: the keys are
             where they are on the C64 (@ * : ; = beside Return), whatever is printed
             on them. From the positional keymap of the Cocoa version. With it F12
