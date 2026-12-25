@@ -532,6 +532,7 @@ int cu_command(int cmd, int unit, int drive)
         return 1;
     }
     switch (cmd) {
+        case CU_CMD_RECORD_EVENTS:  action = ACTION_HISTORY_RECORD_START; break;
         case CU_CMD_DRIVE_ATTACH:   action = ui_action_id_drive_attach(unit, drive); break;
         case CU_CMD_DRIVE_DETACH:   action = ui_action_id_drive_detach(unit, drive); break;
         case CU_CMD_DRIVE_RESET:    action = ui_action_id_drive_reset(unit); break;

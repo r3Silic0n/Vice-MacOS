@@ -497,12 +497,30 @@ static NSString *addChoice(NSMenu *menu, NSString *title, NSString *shown)
     return NSMakeRect(left, 0, MAX(right - left, 0), NSHeight([self bounds]));
 }
 
+static CGFloat joystickWidth(void)
+{
+    CGFloat width = 0;
+    int i;
+
+    for (i = 0; i < CO_JOYPORTS; i++) {
+        width += joyports[i].available ? JOY_WIDTH : 0;
+    }
+    return width;
+}
+
 - (NSRect)recordingRect
 {
     NSRect rect = [self freeRect];
 
     if (recording == CO_REC_NONE) {
-        return NSZeroRect;
+        /* to start one, if the joysticks leave room for it */
+        CGFloat room = NSWidth(rect) - (joystickWidth() > 0 ? joystickWidth() + 8 : 0);
+
+        if (room < 14) {
+            room = NSWidth(rect);
+        }
+        rect.size.width = room >= REC_WIDTH ? REC_WIDTH : room >= 14 ? 14 : 0;
+        return rect;
     }
     /* at least the red dot is always there */
     rect.size.width = NSWidth(rect) < REC_WIDTH ? 14 : REC_WIDTH;
@@ -513,12 +531,8 @@ static NSString *addChoice(NSMenu *menu, NSString *title, NSString *shown)
 - (NSRect)joystickRect
 {
     NSRect rect = [self freeRect];
-    CGFloat width = 0;
-    int i;
+    CGFloat width = joystickWidth();
 
-    for (i = 0; i < CO_JOYPORTS; i++) {
-        width += joyports[i].available ? JOY_WIDTH : 0;
-    }
     if (width == 0 || width + 8 + NSWidth([self recordingRect]) > NSWidth(rect)) {
         return NSZeroRect;
     }
@@ -609,6 +623,15 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
                  tapeMotor ? color : [NSColor secondaryLabelColor]);
     }
 
+    if (recording == CO_REC_NONE && NSWidth([self recordingRect]) > 0) {
+        NSRect rect = [self recordingRect];
+
+        /* without the text if there is little space */
+        drawLed(NSMinX(rect), [NSColor systemRedColor], 0);
+        if (NSWidth(rect) >= REC_WIDTH) {
+            drawText(@"Rec", NSMakeRect(NSMinX(rect) + 12, 0, REC_WIDTH - 12, 0), [NSColor secondaryLabelColor]);
+        }
+    }
     if (recording != CO_REC_NONE) {
         NSRect rect = [self recordingRect];
 
@@ -937,6 +960,10 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
                 [self add:@"Tapeport Settings\u2026" settings:path to:menu];
             }
         }
+    } else if (recording == CO_REC_NONE && NSPointInRect(p, [self recordingRect])) {
+        addChoice(menu, @"Create video recording", @"Record Video");
+        addChoice(menu, @"Create sound recording", @"Record Sound");
+        [self add:@"Record Events" command:CU_CMD_RECORD_EVENTS unit:0 drive:0 to:menu];
     } else if (NSPointInRect(p, [self recordingRect])) {
         static NSString * const what[] = { @"", @"Stop Sound Recording", @"Stop Video Recording", @"Stop Event Recording" };
 
