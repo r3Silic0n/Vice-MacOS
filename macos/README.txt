@@ -34,6 +34,7 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Fixed: files could not be dropped on the right side of the cartridge panel.
 2026-12-25  Settings > Keyboard Shortcuts: click a shortcut and press the new keys, Delete
             removes it. They are saved at once, for each emulator separately.
             Cartridge panel like those for disks and tapes: name, type and chips of the

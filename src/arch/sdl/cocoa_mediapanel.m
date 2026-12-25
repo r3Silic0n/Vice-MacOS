@@ -160,6 +160,69 @@
 
 @end
 
+/* A text view wants dragged files for itself, and refuses them if it can't be
+ * edited. Here they belong to the window. */
+@interface CUInfoText : NSTextView
+@end
+
+@implementation CUInfoText
+
+- (NSArray *)acceptableDragTypes
+{
+    return [NSArray array];
+}
+
+- (void)updateDragTypeRegistration
+{
+    [self unregisterDraggedTypes];
+}
+
+- (CUDropView *)dropView
+{
+    NSView *view = self;
+
+    while (view != nil && ![view isKindOfClass:[CUDropView class]]) {
+        view = [view superview];
+    }
+    return (CUDropView *)view;
+}
+
+- (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)info
+{
+    return [[self dropView] draggingEntered:info];
+}
+
+- (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)info
+{
+    return [[self dropView] draggingUpdated:info];
+}
+
+- (void)draggingExited:(id<NSDraggingInfo>)info
+{
+    [[self dropView] draggingExited:info];
+}
+
+- (void)draggingEnded:(id<NSDraggingInfo>)info
+{
+    [[self dropView] draggingEnded:info];
+}
+
+- (BOOL)prepareForDragOperation:(id<NSDraggingInfo>)info
+{
+    return YES;
+}
+
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)info
+{
+    return [[self dropView] performDragOperation:info];
+}
+
+- (void)concludeDragOperation:(id<NSDraggingInfo>)info
+{
+}
+
+@end
+
 /* What is known about a cartridge image, instead of the directory of a disk */
 @interface CUCartInfo : NSObject
 @property (strong) NSScrollView *view;
@@ -173,7 +236,7 @@
 {
     if ((self = [super init]) != nil) {
         NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 410, 424)];
-        NSTextView *text = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 390, 424)];
+        NSTextView *text = [[CUInfoText alloc] initWithFrame:NSMakeRect(0, 0, 390, 424)];
 
         [scroll setHasVerticalScroller:YES];
         [scroll setBorderType:NSBezelBorder];
@@ -186,6 +249,7 @@
         [text setHorizontallyResizable:NO];
         [text setAutoresizingMask:NSViewWidthSizable];
         [[text textContainer] setWidthTracksTextView:YES];
+        [text unregisterDraggedTypes];
         [scroll setDocumentView:text];
         [self setView:scroll];
         [self setText:text];
