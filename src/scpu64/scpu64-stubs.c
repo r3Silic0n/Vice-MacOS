@@ -46,6 +46,8 @@ int board_type = 0;
 
 tape_image_t *tape_image_dev[TAPEPORT_MAX_PORTS] =  { NULL };
 
+int tape_attach_read_only = 0;
+
 int tape_image_attach(unsigned int unit, const char *name)
 {
     return 0;

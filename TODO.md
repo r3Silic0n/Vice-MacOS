@@ -9,7 +9,7 @@ sources of the two user interfaces (2026-12-25).
 - [x] CRT and colour sliders in a pop-over, usable while a program runs
 - [x] Joystick directions and buttons in the status bar
 - [x] Recording in the status bar: what is being recorded, elapsed time, stop button
-- [ ] "Attach read-only" in the disk and tape panels
+- [x] "Attach read-only" in the disk and tape panels
 
 ## Disks
 
@@ -37,5 +37,5 @@ sources of the two user interfaces (2026-12-25).
 - [x] Volume of the Datasette sound
 - [x] Monitor: font, colours, length of the history
 - [x] Pause while the settings window is open
-- [ ] Double click in the panels: attach or autostart
+- [x] Double click in the panels: attach or autostart
 - [x] PET: diagnostic pin

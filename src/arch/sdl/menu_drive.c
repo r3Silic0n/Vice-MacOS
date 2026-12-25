@@ -261,9 +261,18 @@ static UI_MENU_CALLBACK(attach_disk_callback)
         char *title     = drive_is_dualdrive_by_devnr((unsigned int)unit)
             ? lib_msprintf("Attach a disk image to drive %d:%d", unit, drive)
             : lib_msprintf("Attach a disk image to drive %d", unit);
-        char *name      = cocoa_media_dialog(title, CO_MEDIA_DISK, &index, &autostart);
+        int   read_only = 0;
+        char *name;
 
+        resources_get_int_sprintf("AttachDevice%dd%dReadonly", &read_only, unit, drive);
+        cu_read_only = read_only;
+        name = cocoa_media_dialog(title, CO_MEDIA_DISK, &index, &autostart);
         lib_free(title);
+        if (name != NULL && cu_read_only != read_only) {
+            /* the same switch as in the settings of the drive */
+            resources_set_int_sprintf("AttachDevice%dd%dReadonly", cu_read_only, unit, drive);
+            cu_settings_changed(1);
+        }
         if (name != NULL && (autostart || index > 0)) {
             if (autostart_disk(unit, drive, name, NULL, (unsigned int)index,
                                autostart ? AUTOSTART_MODE_RUN : AUTOSTART_MODE_LOAD) < 0) {
@@ -1247,6 +1256,9 @@ UI_MENU_DEFINE_TOGGLE(AutostartDelayRandom)
 UI_MENU_DEFINE_TOGGLE(AutostartBasicLoad)
 UI_MENU_DEFINE_TOGGLE(AutostartTapeBasicLoad)
 UI_MENU_DEFINE_TOGGLE(AutostartRunWithColon)
+#ifdef VICE_COCOA_UI
+UI_MENU_DEFINE_TOGGLE(AutostartOnDoubleClick)
+#endif
 UI_MENU_DEFINE_RADIO(AutostartDropMode)
 UI_MENU_DEFINE_RADIO(AutostartPrgMode)
 UI_MENU_DEFINE_STRING(AutostartPrgDiskImage)
@@ -1366,6 +1378,14 @@ static ui_menu_entry_t autostart_settings_menu[] = {
         .callback = radio_AutostartDropMode_callback,
         .data     = (ui_callback_data_t)AUTOSTART_DROP_MODE_RUN
     },
+#ifdef VICE_COCOA_UI
+    SDL_MENU_ITEM_SEPARATOR,
+
+    {   .string   = "Double click on a disk or tape image starts it",
+        .type     = MENU_ENTRY_RESOURCE_TOGGLE,
+        .callback = toggle_AutostartOnDoubleClick_callback
+    },
+#endif
 
     SDL_MENU_LIST_END
 };

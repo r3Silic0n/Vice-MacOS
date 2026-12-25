@@ -36,6 +36,9 @@
 #include "alarm.h"
 #include "autostart.h"
 #include "cmdline.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#endif
 #include "datasette.h"
 #include "datasette-sound.h"
 #include "lib.h"
@@ -1096,6 +1099,11 @@ static void datasette_control_internal(int port, int command)
                     }
                     tap_reset_gap(port);
                 }
+#ifdef VICE_COCOA_UI
+                else {
+                    co_sb_note("The tape image is read-only");
+                }
+#endif
                 break;
         }
         ui_display_tape_control_status(port, current_image[port]->mode);

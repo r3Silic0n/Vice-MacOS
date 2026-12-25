@@ -544,6 +544,8 @@ void tape_image_detach_all(void)
 }
 
 /* Attach.  */
+int tape_attach_read_only = 0;
+
 static int tape_image_attach_internal(unsigned int unit, const char *name)
 {
     tape_image_t tape_image;
@@ -566,7 +568,7 @@ static int tape_image_attach_internal(unsigned int unit, const char *name)
     }
 
     tape_image.name = lib_strdup(name);
-    tape_image.read_only = 0;
+    tape_image.read_only = tape_attach_read_only ? 1 : 0;
 
     if (tape_image_open(&tape_image) < 0) {
         lib_free(tape_image.name);

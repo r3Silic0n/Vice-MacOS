@@ -282,6 +282,19 @@ static char *monitor_font = NULL;
 static int settings_open = 0;               /* window */
 static int settings_pause = 0;              /* it should be paused for it */
 
+static int double_click_starts;
+
+static int set_double_click_starts(int val, void *param)
+{
+    double_click_starts = val ? 1 : 0;
+    return 0;
+}
+
+int cu_double_click_starts(void)
+{
+    return double_click_starts;
+}
+
 static int set_pause_on_settings(int val, void *param)
 {
     pause_on_settings = val ? 1 : 0;
@@ -317,6 +330,7 @@ static int set_monitor_colors(int val, void *param)
 
 static const resource_int_t cocoa_resources_int[] = {
     { "PauseOnSettings", 0, RES_EVENT_NO, NULL, &pause_on_settings, set_pause_on_settings, NULL },
+    { "AutostartOnDoubleClick", 0, RES_EVENT_NO, NULL, &double_click_starts, set_double_click_starts, NULL },
     { "MonitorFontSize", 12, RES_EVENT_NO, NULL, &monitor_font_size, set_monitor_font_size, NULL },
     { "MonitorColors", CU_MON_SYSTEM, RES_EVENT_NO, NULL, &monitor_colors, set_monitor_colors, NULL },
     RESOURCE_INT_LIST_END
@@ -1272,6 +1286,8 @@ int cocoa_message(const char *title, const char *message, int mode)
     }
     return co_message(title, message, mode);
 }
+
+int cu_read_only = 0;
 
 char *cocoa_media_dialog(const char *title, int kind, int *image_index, int *autostart)
 {

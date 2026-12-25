@@ -321,6 +321,7 @@ static void append(NSMutableAttributedString *all, NSString *text, NSFont *font,
     NSPopUpButton *path;
     NSPopUpButton *filter;
     NSButton *hidden;
+    NSButton *readOnly;         /* nil: cartridges */
     NSButton *attachButton;
     NSButton *autostartButton;
     NSTextField *nameLabel;
@@ -466,6 +467,16 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
         [hidden setAction:@selector(reload:)];
         [hidden setAutoresizingMask:NSViewMaxXMargin | NSViewMaxYMargin];
         [view addSubview:hidden];
+
+        if (!isCart) {
+            readOnly = [[NSButton alloc] initWithFrame:NSMakeRect(214, 52, 200, 22)];
+            [readOnly setButtonType:NSButtonTypeSwitch];
+            [readOnly setTitle:@"Attach read-only"];
+            [readOnly setToolTip:@"Programs can't change the image"];
+            [readOnly setFont:font];
+            [readOnly setAutoresizingMask:NSViewMaxXMargin | NSViewMaxYMargin];
+            [view addSubview:readOnly];
+        }
 
         filter = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(858, 50, 170, 26) pullsDown:NO];
         [filter addItemWithTitle:description];
@@ -847,7 +858,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
 - (void)fileOpened:(id)sender
 {
     if ([files clickedRow] >= 0) {
-        [self finish:NO];
+        [self finish:browser != nil && cu_double_click_starts()];
     }
 }
 
@@ -887,6 +898,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
         dir = NSHomeDirectory();
     }
     [self showDirectory:dir select:last];
+    [readOnly setState:cu_read_only ? NSControlStateValueOn : NSControlStateValueOff];
     [columnsView arrange];
     {
         /* size and date keep their width, the name gets the rest */
@@ -904,6 +916,9 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
         NSString *file = [[self selected] path];
 
         [defaults setObject:file forKey:lastKey];
+        if (readOnly != nil) {
+            cu_read_only = [readOnly state] == NSControlStateValueOn;
+        }
         /* a program only counts if the list belongs to this file */
         *index = browser != nil && [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
         *autostart = wantAutostart ? 1 : onlyAttach ? CO_MEDIA_ATTACH_ONLY : 0;

@@ -142,13 +142,17 @@ static void attach_or_start(int port)
 {
     int index = 0;
     int autostart = 0;
+    static int read_only = 0;           /* like the last time */
     char *title = lib_msprintf("Attach a tape image to port #%d", port + 1);
-    char *name = cocoa_media_dialog(title, CO_MEDIA_TAPE, &index, &autostart);
+    char *name;
 
+    cu_read_only = read_only;
+    name = cocoa_media_dialog(title, CO_MEDIA_TAPE, &index, &autostart);
     lib_free(title);
     if (name == NULL) {
         return;
     }
+    read_only = tape_attach_read_only = cu_read_only;
     if (autostart == CO_MEDIA_ATTACH_ONLY) {
         autostart = 0;
         index = 0;
@@ -163,8 +167,9 @@ static void attach_or_start(int port)
     } else if (tape_image_attach((unsigned int)port + 1, name) < 0) {
         ui_error("Cannot attach tape image.");
     } else {
-        co_sb_note("Tape image attached");
+        co_sb_note(read_only ? "Tape image attached, read-only" : "Tape image attached");
     }
+    tape_attach_read_only = 0;
     lib_free(name);
 }
 #endif

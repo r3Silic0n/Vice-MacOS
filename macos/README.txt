@@ -34,6 +34,10 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  "Attach read-only" in the disk and tape windows: programs can't change the
+            image. Disk drives keep it, it's the same switch as in the drive settings.
+            Settings > Autostart: a double click on a disk or tape image can start it
+            instead of attaching it.
 2026-12-25  Define Keys and Controllers: one window to set up the joystick keys and the game
             controllers. Click a direction, then press the key, button or stick. "Set
             All" asks for the directions and fire in turn, what is pressed lights up.

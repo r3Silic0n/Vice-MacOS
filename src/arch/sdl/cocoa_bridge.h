@@ -187,6 +187,9 @@ char *co_file_dialog(const char *title, int mode, int *image_index);
 #define CO_MEDIA_ATTACH_ONLY 2
 /* cartridges: always attach. RAW: without a CRT header */
 enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK, CO_MEDIA_CART, CO_MEDIA_RAW_CART };
+/* the read-only switch of the disk and tape panels: set before, read after the call */
+extern int cu_read_only;
+int   cu_double_click_starts(void);
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart);
 char *co_text_dialog(const char *title, const char *previous);
 int   co_slider_dialog(const char *title, int cur, int min, int max, void (*live)(int));
