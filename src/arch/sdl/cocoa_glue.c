@@ -348,6 +348,24 @@ void cu_settings_open(int open)
     settings_open = open;
 }
 
+static int settings_changed = 0;
+
+void cu_settings_changed(int changed)
+{
+    settings_changed = changed;
+}
+
+/* the same as "Save current settings", without a message */
+void cocoa_save_changes(void)
+{
+    if (settings_changed) {
+        settings_changed = 0;
+        if (resources_save(NULL) != 0) {
+            co_sb_note("The settings could not be saved");
+        }
+    }
+}
+
 static void check_settings_pause(void)
 {
     int wanted = settings_open && pause_on_settings;
@@ -842,6 +860,11 @@ void cocoa_run_pending(void)
             sdl_ui_menu_activate_native(item);
         }
         co_state_changed();
+    }
+
+    /* after the last change was made */
+    if (!settings_open) {
+        cocoa_save_changes();
     }
 }
 

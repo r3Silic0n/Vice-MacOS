@@ -34,6 +34,7 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Settings that were changed are saved when the settings window is closed.
 2026-12-25  The status bar in full screen: move the pointer to the lower edge.
             The VICE manual in the Help menu. Volume of the Datasette sound in the
             sound pop-over. Settings > General: pause while the settings are open.

@@ -1539,6 +1539,10 @@ static CUSettingsController *settings = nil;
         [self showPage];
     } else if (!cu_request([row menu], [row index], [[row raw] UTF8String])) {
         [self refused];
+    } else if ([[row raw] hasPrefix:@"Load settings"]) {
+        cu_settings_changed(0);             /* the file isn't copied over the user's own settings */
+    } else if (![[row raw] hasPrefix:@"Save "] || [row type] == ROW_SWITCH) {
+        cu_settings_changed(1);
     }
 }
 
@@ -1619,8 +1623,12 @@ static CUSettingsController *settings = nil;
     if (row != nil && index >= 0 && index < (NSInteger)[[row options] count]) {
         CUOption *option = [[row options] objectAtIndex:(NSUInteger)index];
 
-        if (![option checked] && !cu_request([option menu], [option index], [[option raw] UTF8String])) {
-            [self refused];
+        if (![option checked]) {
+            if (cu_request([option menu], [option index], [[option raw] UTF8String])) {
+                cu_settings_changed(1);
+            } else {
+                [self refused];
+            }
         }
     }
 }
@@ -1637,6 +1645,7 @@ static CUSettingsController *settings = nil;
         [self refused];
         return;
     }
+    cu_settings_changed(1);
     cu_get([row menu], [row index], &it);
     row->it = it;
     [row setValue:CUString(it.value)];
@@ -1655,7 +1664,9 @@ static CUSettingsController *settings = nil;
                   row->it.min, row->it.max)) {
         NSBeep();
         [sender setStringValue:[self textOf:row]];
+        return;
     }
+    cu_settings_changed(1);
 }
 
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)view doCommandBySelector:(SEL)command

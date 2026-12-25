@@ -703,6 +703,9 @@ void ui_sdl_quit(void)
             return;
         }
     }
+#ifdef VICE_COCOA_UI
+    cocoa_save_changes();       /* the settings window may still be open */
+#endif
     archdep_vice_exit(0);
 }
 

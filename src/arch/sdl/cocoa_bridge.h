@@ -114,6 +114,8 @@ int   cu_levels(int kind, cu_level_t *out);
 /* CRT emulation of the active screen: -1 not available, 0 off, 1 on */
 /* the settings window is open: for "Pause while the settings are open" */
 void  cu_settings_open(int open);
+/* something was changed in it: saved when it's closed */
+void  cu_settings_changed(int changed);
 enum { CU_MON_SYSTEM = 0, CU_MON_WHITE, CU_MON_GREEN, CU_MON_AMBER, CU_MON_BLUE, CU_MON_COLORS };
 const char *cu_monitor_font(int *size, int *colors, int *lines);
 int   cu_crt_filter(char *resource, size_t size);
