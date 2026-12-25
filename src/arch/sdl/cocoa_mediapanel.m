@@ -153,8 +153,10 @@
     if (path == nil) {
         return NO;
     }
-    [NSApp activateIgnoringOtherApps:YES];
-    [NSApp sendAction:@selector(openDroppedPath:) to:[self target] from:path];
+    /* Not with sendAction: AppKit expects a control as the sender there, not a
+     * path. And not before the drag is over, the list of files changes. */
+    [[self target] performSelector:@selector(openDroppedPath:) withObject:path afterDelay:0
+                           inModes:[NSArray arrayWithObjects:NSModalPanelRunLoopMode, NSDefaultRunLoopMode, nil]];
     return YES;
 }
 
@@ -637,6 +639,10 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     BOOL isDir = NO;
     NSString *name = [dropped lastPathComponent];
 
+    if (![window isVisible]) {
+        return;
+    }
+    [NSApp activateIgnoringOtherApps:YES];
     if (![[NSFileManager defaultManager] fileExistsAtPath:dropped isDirectory:&isDir]) {
         NSBeep();
         return;
