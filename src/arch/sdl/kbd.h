@@ -78,6 +78,7 @@ SDLKey SDL1x_to_SDL2x_Keys(SDLKey key);
 
 #ifdef VICE_COCOA_UI
 SDLKey sdlkbd_by_position(SDLKey key, int scancode);
+void sdlkbd_key_name(SDLKey key, char *text, size_t size);
 void sdlkbd_set_scancode(int scancode);
 #endif
 void sdlkbd_press(SDLKey key, SDLMod mod);

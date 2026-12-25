@@ -53,6 +53,9 @@
 #include "uihotkey.h"
 #include "uimenu.h"
 #include "vkbd.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_glue.h"
+#endif
 
 
 /*#define DEBUG_JOY*/
@@ -380,6 +383,69 @@ VICE_SDL_JoystickID joy_ordinal_to_id(int ordinal)
     return -1;
 }
 
+
+#ifdef VICE_COCOA_UI
+int sdljoy_get_axis(int joynum, int axis)
+{
+    joystick_device_t *joydev = joystick_device_by_index(joynum);
+
+    return joydev != NULL ? SDL_JoystickGetAxis(((joy_priv_t *)joydev->priv)->sdldev, axis) : 0;
+}
+
+int sdljoy_attached(int joynum)
+{
+    joystick_device_t *joydev = joystick_device_by_index(joynum);
+
+    return joydev != NULL && SDL_JoystickGetAttached(((joy_priv_t *)joydev->priv)->sdldev);
+}
+
+/* returns 1 if there is something new. SDL also reports those found at the start */
+int sdljoy_added(int which)
+{
+    SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(which);
+    SDL_Joystick *sdldev;
+    joystick_device_t *joydev;
+    const char *file = NULL;
+    int i;
+
+    if (id < 0 || sdljoy_get_joynum_for_event(id) >= 0) {
+        return 0;
+    }
+    sdldev = SDL_JoystickOpen(which);
+    if (sdldev == NULL) {
+        return 0;
+    }
+
+    /* the same one again keeps its place and settings */
+    for (i = 0; i < joystick_device_count(); i++) {
+        joy_priv_t *priv;
+
+        joydev = joystick_device_by_index(i);
+        priv = joydev->priv;
+        if (!SDL_JoystickGetAttached(priv->sdldev)
+            && joydev->vendor == SDL_JoystickGetVendor(sdldev) && joydev->product == SDL_JoystickGetProduct(sdldev)
+            && joydev->num_axes == SDL_JoystickNumAxes(sdldev)
+            && joydev->num_buttons == SDL_JoystickNumButtons(sdldev)
+            && joydev->num_hats == SDL_JoystickNumHats(sdldev)) {
+            SDL_JoystickClose(priv->sdldev);
+            priv->sdldev = sdldev;
+            priv->id = id;
+            priv->joynum = which;
+            return 1;
+        }
+    }
+
+    cocoa_joy_save_maps();
+    if (!joystick_device_register(scan_device(sdldev, which))) {
+        return 0;
+    }
+    if (resources_get_string("JoyMapFile", &file) == 0) {
+        joy_arch_mapping_load(file, NULL);
+    }
+    joystick_restore_ports();
+    return 1;
+}
+#endif
 
 /* FIXME: does not work right now */
 int sdljoy_rescan(void)

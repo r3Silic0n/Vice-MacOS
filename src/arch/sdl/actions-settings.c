@@ -26,6 +26,9 @@
  */
 
 #include "vice.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_glue.h"
+#endif
 
 #include "resources.h"
 #include "ui.h"
@@ -66,7 +69,11 @@ static void settings_load_action(ui_action_map_t *self)
  */
 static void settings_save_action(ui_action_map_t *self)
 {
+#ifdef VICE_COCOA_UI
+    if (cocoa_resources_save() != 0) {
+#else
     if (resources_save(NULL) != 0) {
+#endif
         ui_error("Cannot save current settings.");
     } else {
         ui_message("Settings saved.");

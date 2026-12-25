@@ -466,6 +466,8 @@ void joystick_event_delayed_playback(void *data);
 void joystick_register_delay(unsigned int delay);
 
 int joystick_joyport_register(void);
+void joystick_restore_ports(void);
+void joystick_keep_missing(int saving);
 
 /* Replaced with joystick_arch_init()` */
 #if 0

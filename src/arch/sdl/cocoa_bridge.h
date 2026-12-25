@@ -118,6 +118,27 @@ void  cu_settings_open(int open);
 void  cu_settings_changed(int changed);
 enum { CU_MON_SYSTEM = 0, CU_MON_WHITE, CU_MON_GREEN, CU_MON_AMBER, CU_MON_BLUE, CU_MON_COLORS };
 const char *cu_monitor_font(int *size, int *colors, int *lines);
+/* keysets and game controllers. Devices: the two keysets, then the controllers */
+enum { CU_JOY_PADS = 2 };
+/* slots: up, down, left, right, fire 1-8, four diagonals (keysets), paddles (controllers) */
+enum { CU_JOY_POTX = 16, CU_JOY_SLOTS = 18 };
+int   cu_joy_devices(void);
+const char *cu_joy_device_name(int device);
+void  cu_joy_text(int device, int slot, char *text, size_t size);
+void  cu_joy_clear(int device, int slot);           /* slot -1: all */
+void  cu_joy_defaults(int device);
+unsigned int cu_joy_pressed(int device);            /* bits: slots */
+int   cu_joy_load(int device, const char *path);
+int   cu_joy_save(int device, const char *path);
+const char *cu_joy_port_name(int port);             /* NULL: not there */
+int   cu_joy_port(int device);                      /* -1: not used */
+void  cu_joy_use(int device, int port);
+void  cu_joy_learn(int device, int slot);           /* the next input is for this. -1: stop */
+void  cu_joy_window(int open);
+void  co_joy_show(int device);                      /* -1: the last one */
+void  co_joy_learned(int slot);                     /* -1: cancelled */
+void  co_joy_devices_changed(void);
+int   co_joy_has_focus(void);
 int   cu_crt_filter(char *resource, size_t size);
 
 /* Called around everything that blocks the emulator's main loop. */

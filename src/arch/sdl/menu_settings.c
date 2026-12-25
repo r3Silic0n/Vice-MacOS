@@ -25,6 +25,9 @@
  */
 
 #include "vice.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_glue.h"
+#endif
 #include "types.h"
 
 #include "vice_sdl.h"
@@ -50,7 +53,11 @@
 static UI_MENU_CALLBACK(save_settings_callback)
 {
     if (activated) {
+#ifdef VICE_COCOA_UI
+        if (cocoa_resources_save() < 0) {
+#else
         if (resources_save(NULL) < 0) {
+#endif
             ui_error("Cannot save current settings.");
         } else {
             ui_message("Settings saved.");

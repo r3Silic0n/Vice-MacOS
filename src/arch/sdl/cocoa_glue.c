@@ -40,6 +40,7 @@
 #include "interrupt.h"
 #include "joy.h"
 #include "keyboard.h"
+#include "joystick.h"
 #include "lib.h"
 #include "machine.h"
 #include "menu_common.h"
@@ -356,11 +357,22 @@ void cu_settings_changed(int changed)
 }
 
 /* the same as "Save current settings", without a message */
+int cocoa_resources_save(void)
+{
+    int result;
+
+    joystick_keep_missing(1);
+    result = resources_save(NULL);
+    joystick_keep_missing(0);
+    return result;
+}
+
 void cocoa_save_changes(void)
 {
+    cocoa_joy_save_maps();
     if (settings_changed) {
         settings_changed = 0;
-        if (resources_save(NULL) != 0) {
+        if (cocoa_resources_save() != 0) {
             co_sb_note("The settings could not be saved");
         }
     }
@@ -863,7 +875,7 @@ void cocoa_run_pending(void)
     }
 
     /* after the last change was made */
-    if (!settings_open) {
+    if (!settings_open && !cocoa_joy_window_open()) {
         cocoa_save_changes();
     }
 }

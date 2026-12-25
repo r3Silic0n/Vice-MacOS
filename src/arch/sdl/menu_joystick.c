@@ -30,6 +30,9 @@
 #include "actions-joystick.h"
 #include "joy.h"
 #include "joystick.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#endif
 #include "kbd.h"
 #include "lib.h"
 #include "log.h"
@@ -399,6 +402,16 @@ static UI_MENU_CALLBACK(custom_rescan_joy_callback)
 #endif
 #endif
 
+#ifdef VICE_COCOA_UI
+/* all of this is in one native window */
+static UI_MENU_CALLBACK(keys_and_controllers_callback)
+{
+    if (activated) {
+        co_joy_show(-1);
+    }
+    return NULL;
+}
+#else
 static UI_MENU_CALLBACK(custom_keyset_callback)
 {
     SDL_Event e;
@@ -551,7 +564,10 @@ static const ui_menu_entry_t define_keyset_menu[] = {
     SDL_MENU_LIST_END
 };
 
+#endif /* VICE_COCOA_UI */
+
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
 static const char *joy_pin[JOYPORT_MAX_PORTS][JOYPORT_MAX_PINS];
 
 static const char *joy_pot[] = {
@@ -665,6 +681,8 @@ static UI_MENU_CALLBACK(custom_joymap_axis_callback)
     return NULL;
 }
 
+#endif /* VICE_COCOA_UI */
+
 static UI_MENU_CALLBACK(custom_joy_misc_callback)
 {
     char *target = NULL;
@@ -728,6 +746,7 @@ static const ui_menu_entry_t define_joy_misc_menu[] = {
     SDL_MENU_LIST_END
 };
 
+#ifndef VICE_COCOA_UI
 #define MAPPING_DYN_MENU_EXTRA_ITEMS    (4) /* separator, load, save, clear */
 
 static ui_menu_entry_t joystick_mapping_dyn_menu[JOYPORT_MAX_PORTS][JOYPORT_MAX_PINS + JOYPORT_MAX_POTS + MAPPING_DYN_MENU_EXTRA_ITEMS + 1];
@@ -997,6 +1016,7 @@ static UI_MENU_CALLBACK(joystick_host_mapping_dynmenu_callback)
     }
     return MENU_NOT_AVAILABLE_STRING;
 }
+#endif /* VICE_COCOA_UI */
 #endif
 
 UI_MENU_DEFINE_TOGGLE(PaddlesInput1)
@@ -1083,11 +1103,18 @@ const ui_menu_entry_t joystick_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Autofire options",
@@ -1096,11 +1123,13 @@ const ui_menu_entry_t joystick_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1198,11 +1227,18 @@ const ui_menu_entry_t joystick_c64_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Autofire options",
@@ -1211,11 +1247,13 @@ const ui_menu_entry_t joystick_c64_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1313,11 +1351,18 @@ const ui_menu_entry_t joystick_c64dtv_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Autofire options",
@@ -1326,11 +1371,13 @@ const ui_menu_entry_t joystick_c64dtv_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1426,11 +1473,18 @@ const ui_menu_entry_t joystick_plus4_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "SID Cart Joystick",
@@ -1445,11 +1499,13 @@ const ui_menu_entry_t joystick_plus4_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1534,11 +1590,18 @@ const ui_menu_entry_t joystick_vic20_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Autofire options",
@@ -1547,11 +1610,13 @@ const ui_menu_entry_t joystick_vic20_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1625,11 +1690,18 @@ const ui_menu_entry_t joystick_userport_only_menu[] = {
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_JoyMenuControl_callback
     },
+#ifdef VICE_COCOA_UI
+    {   .string   = "Keys and controllers",
+        .type     = MENU_ENTRY_OTHER,
+        .callback = keys_and_controllers_callback
+    },
+#else
     {   .string   = "Define keysets",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = submenu_callback,
         .data     = (ui_callback_data_t)define_keyset_menu
     },
+#endif
     SDL_MENU_ITEM_SEPARATOR,
 
     {   .string   = "Autofire options",
@@ -1638,11 +1710,13 @@ const ui_menu_entry_t joystick_userport_only_menu[] = {
         .data     = (ui_callback_data_t)joystick_autofire_dyn_menu
     },
 #ifdef HAVE_SDL_NUMJOYSTICKS
+#ifndef VICE_COCOA_UI
     {   .string   = "Host joystick mapping",
         .type     = MENU_ENTRY_SUBMENU,
         .callback = joystick_host_mapping_dynmenu_callback,
         .data     = (ui_callback_data_t)joystick_host_mapping_dyn_menu
     },
+#endif
 #ifdef USE_SDL2UI
 #if 0 /* FIXME: does not work right now */
     {   .string   = "Rescan host joysticks",
@@ -1666,9 +1740,11 @@ void uijoystick_menu_shutdown(void)
     int i;
 
     for (i = 0; i < JOYPORT_MAX_PORTS; i++) {
+#ifndef VICE_COCOA_UI
         if (joystick_mapping_dyn_menu_init[i]) {
             sdl_menu_joystick_mapping_free(i);
         }
+#endif
         if (joystick_device_dyn_menu_init[i]) {
             sdl_menu_joystick_device_free(i);
         }
@@ -1676,7 +1752,9 @@ void uijoystick_menu_shutdown(void)
     if (joystick_autofire_dyn_menu_init) {
         sdl_menu_joystick_autofire_free();
     }
+#ifndef VICE_COCOA_UI
     if (joystick_host_mapping_dyn_menu_init) {
         sdl_menu_joystick_host_mapping_free();
     }
+#endif
 }

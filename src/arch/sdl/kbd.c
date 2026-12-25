@@ -221,6 +221,35 @@ SDLKey sdlkbd_by_position(SDLKey key, int scancode)
     return key;
 }
 
+/* what is printed on the key */
+void sdlkbd_key_name(SDLKey key, char *text, size_t size)
+{
+    static const char us[] = "abcdefghijklmnopqrstuvwxyz1234567890"
+                             "\0\0\0\0\0-=[]\\\\;'`,./";
+    SDLKey sym = SDL1x_to_SDL2x_Keys(key);
+    size_t i;
+
+    if (keyboard_keymap_by_position()) {
+        if (key == 167) {
+            sym = SDL_GetKeyFromScancode(SDL_SCANCODE_NONUSBACKSLASH);
+        }
+        for (i = 0; i < sizeof us - 1; i++) {
+            if (us[i] != 0 && us[i] == (int)key) {
+                sym = SDL_GetKeyFromScancode((SDL_Scancode)(SDL_SCANCODE_A + i));
+                break;
+            }
+        }
+    }
+    switch (sym) {
+        case SDLK_LALT: snprintf(text, size, "Left Option"); break;
+        case SDLK_RALT: snprintf(text, size, "Right Option"); break;
+        default:        snprintf(text, size, "%s", SDL_GetKeyName(sym)); break;
+    }
+    if (text[0] == 0) {
+        snprintf(text, size, "Key %d", (int)key);
+    }
+}
+
 /* set while an event of the real keyboard is handled */
 static int event_scancode = 0;
 

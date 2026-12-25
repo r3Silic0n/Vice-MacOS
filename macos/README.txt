@@ -34,6 +34,11 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  Keys and Controllers: one window to set up the joystick keys and the game
+            controllers. Click a direction, then press the key, button or stick. "Set
+            All" asks for the directions and fire in turn, what is pressed lights up.
+            It's in the joystick menu of the status bar and in Settings > Joysticks.
+            Controllers can be connected while the emulator runs.
 2026-12-25  Tape window: Attach / Load loads the first program if none is selected.
             With the Option key it only attaches the image.
 2026-12-25  Settings that were changed are saved when the settings window is closed.

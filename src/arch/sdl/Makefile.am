@@ -256,6 +256,8 @@ libarch_a_SOURCES += \
 	cocoa_dialogs.m \
 	cocoa_glue.c \
 	cocoa_glue.h \
+	cocoa_joystick.c \
+	cocoa_joywindow.m \
 	cocoa_mediapanel.m \
 	cocoa_monitor.m \
 	cocoa_private.h \

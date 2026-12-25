@@ -694,6 +694,7 @@ void co_state_changed(void)
     @autoreleasepool {
         CURefreshSettings();
         CURefreshLevels();
+        CURefreshJoystick();
     }
 }
 

@@ -806,11 +806,15 @@ static size_t max_joystick_devices = 0;
 static joystick_device_t **joystick_devices = NULL;
 
 
+/* what the ports were set to, where the device was not connected at the start */
+static int joystick_port_missing[JOYPORT_MAX_PORTS];
+
 static int set_joystick_device(int val, void *param)
 {
     joystick_device_t *joydev;
     int                port_idx = vice_ptr_to_int(param);
 
+    joystick_port_missing[port_idx] = JOYDEV_NONE;
     if (val == joystick_port_map[port_idx]) {
         /* same device, exit */
         return 0;
@@ -2722,6 +2726,38 @@ int joystick_cmdline_options_init(void)
 
 /*--------------------------------------------------------------------------*/
 
+/* the device a port was set to has been connected after the start */
+void joystick_restore_ports(void)
+{
+    int i;
+
+    for (i = 0; i < JOYPORT_MAX_PORTS; i++) {
+        int devnum = joystick_port_missing[i];
+
+        if (devnum >= JOYDEV_REALJOYSTICK_MIN && devnum - JOYDEV_REALJOYSTICK_MIN < num_joystick_devices) {
+            joystick_port_missing[i] = JOYDEV_NONE;
+            if (joystick_port_map[i] == JOYDEV_NONE) {
+                resources_set_int_sprintf("JoyDevice%d", devnum, i + 1);
+            }
+        }
+    }
+}
+
+/* so that saving the settings doesn't forget a device that isn't connected now:
+ * call with 1 before and 0 after it */
+void joystick_keep_missing(int saving)
+{
+    int i;
+
+    for (i = 0; i < JOYPORT_MAX_PORTS; i++) {
+        int devnum = joystick_port_missing[i];
+
+        if (devnum != JOYDEV_NONE && joystick_port_map[i] == (saving ? JOYDEV_NONE : devnum)) {
+            joystick_port_map[i] = saving ? devnum : JOYDEV_NONE;
+        }
+    }
+}
+
 int joystick_init(void)
 {
     int res = -1;
@@ -2760,6 +2796,7 @@ int joystick_init(void)
                             i + 1, devnum - JOYDEV_REALJOYSTICK_MIN, joydev->name);
                 joystick_device_open(joydev, JOY_POLL_MAIN);
             } else {
+                joystick_port_missing[i] = devnum;
                 joystick_port_map[i] = JOYDEV_NONE;
             }
         }

@@ -658,6 +658,11 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
     }
 }
 
+- (void)showControllers:(id)sender
+{
+    co_joy_show(-1);
+}
+
 - (void)driveSettings:(NSMenuItem *)sender
 {
     CUShowSettingsPage(@"Drive", [NSString stringWithFormat:@"Drive %d settings", (int)[sender tag]]);
@@ -844,6 +849,13 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
         }
         [self add:@"Allow Keyboard Joysticks" command:CU_CMD_JOY_KEYSET unit:0 drive:0 to:menu];
         [self check:cu_joy_keyset() in:menu];
+        {
+            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Keys and Controllers\u2026"
+                                                          action:@selector(showControllers:) keyEquivalent:@""];
+
+            [item setTarget:self];
+            [menu addItem:item];
+        }
         if (findMenu(mainMenu, @"Joystick settings", @"", &path, 0) != NULL) {
             [self add:@"Joystick Settings\u2026" settings:[path stringByAppendingString:@">Joystick settings"] to:menu];
         }

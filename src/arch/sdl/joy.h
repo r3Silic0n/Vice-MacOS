@@ -69,6 +69,12 @@ bool sdljoy_get_joy_for_event(VICE_SDL_JoystickID   device_id,
                               int                  *joy_index);
 
 int sdljoy_rescan(void);
+#ifdef VICE_COCOA_UI
+int sdljoy_added(int which);            /* connected while running */
+int sdljoy_get_axis(int joynum, int axis);
+int sdljoy_attached(int joynum);
+int cocoa_joy_event(const SDL_Event *e);
+#endif
 void sdljoy_clear_presses(void);
 
 #endif

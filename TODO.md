@@ -18,8 +18,8 @@ sources of the two user interfaces (2026-12-25).
 
 ## Joysticks
 
-- [ ] One window for a keyset (now every direction is a separate entry)
-- [ ] One window for the mapping of a game controller
+- [x] One window for a keyset
+- [x] One window for the mapping of a game controller
 
 ## Help
 

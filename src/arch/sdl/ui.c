@@ -268,6 +268,9 @@ void ui_dispatch_events(void)
         joystick_button_t *button = NULL;
 
 #ifdef VICE_COCOA_UI
+        if (cocoa_joy_event(&e)) {
+            continue;
+        }
         if (e.type == SDL_KEYDOWN) {
             /* typed into a native window (settings, help text) */
             if (e.key.windowID == 0) {
