@@ -38,6 +38,14 @@ enum {
     CU_VALUE        /* command that shows/edits a value */
 };
 
+enum {
+    CU_EDIT_NONE = 0,
+    CU_EDIT_SLIDER,
+    CU_EDIT_INT,
+    CU_EDIT_TEXT,
+    CU_EDIT_FILE            /* chosen in the dialog, but known to be a file */
+};
+
 /* modifiers for cu_item_t.keymod */
 #define CU_MOD_CMD   1
 #define CU_MOD_SHIFT 2
@@ -55,6 +63,11 @@ typedef struct cu_item_s {
     int   dialog;           /* asks for something before acting */
     int   keychar;          /* unicode/NSFunctionKey code, 0 if no hotkey */
     int   keymod;
+    /* how the value can be changed in place, CU_EDIT_NONE: only by its dialog */
+    int   edit;
+    int   number;           /* CU_EDIT_INT, CU_EDIT_SLIDER: value of the resource */
+    int   min, max;         /* the same if there are no limits */
+    char  resource[64];
 } cu_item_t;
 
 void *cu_main_menu(void);
@@ -63,6 +76,10 @@ void  cu_get(void *menu, int idx, cu_item_t *out);
 /* Queue activation of a menu entry; run from the emulator's event loop.
  * Returns 0 if it can't be accepted right now. */
 int   cu_request(void *menu, int idx, const char *title);
+/* Change the value of an entry with cu_item_t.edit set. The slider is applied at
+ * once, for the use while the mouse button is held. Returns 0 on failure. */
+int   cu_slide(const char *resource, int value);
+int   cu_enter(const char *resource, int edit, const char *value, int min, int max);
 
 enum {
     CU_CMD_DRIVE_ATTACH = 1, CU_CMD_DRIVE_DETACH, CU_CMD_DRIVE_RESET,

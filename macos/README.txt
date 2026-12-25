@@ -18,7 +18,8 @@ Then move the applications wherever you like, e.g. to /Applications.
 
 WHAT IS NATIVE
 - Menu bar with every function of the emulators
-- Settings window (Command-comma), all pages of the machine in a list
+- Settings window (Command-comma) in the style of the System Settings: sections
+  with icons, search, sliders and fields that work in place
 - File panels; "Autostart image" lists the directory of disk and tape images and
   can start any program from them. Every panel remembers its last folder.
 - Disk and tape panels like in the GTK3 version: files, the contents of the
@@ -33,6 +34,9 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-25  New settings window: sections with icons, search, switches, pop-up menus,
+            pages with a way back. Colours, volume and other values change while
+            the slider is being moved, numbers and texts are typed in place.
 2026-12-25  Images and folders can be dragged from the Finder to the disk and tape
             panels.
 2026-12-25  Drive settings are in the Settings menu, between machine and sound.

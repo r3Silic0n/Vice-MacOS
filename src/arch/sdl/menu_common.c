@@ -46,6 +46,10 @@
 #include "uimenu.h"
 #include "vkbd.h"
 #include "vsyncapi.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 /* ------------------------------------------------------------------ */
@@ -210,6 +214,9 @@ const char *sdl_ui_menu_string_helper(int activated, ui_callback_data_t param, c
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_TEXT, resource_name, 0, 0, 0);
+#endif
         return previous;
     }
     return NULL;
@@ -235,6 +242,9 @@ const char *sdl_ui_menu_int_helper(int activated, ui_callback_data_t param, cons
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_INT, resource_name, previous, 0, 0);
+#endif
         return buf;
     }
     return NULL;
@@ -278,6 +288,9 @@ const char *sdl_ui_menu_file_string_helper(int activated, ui_callback_data_t par
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_FILE, resource_name, 0, 0, 0);
+#endif
 #if (ARCHDEP_DIR_SEP_CHR == '\\')
         if (previous != NULL && previous[0] != 0) {
             return (const char *)sdl_ui_menu_file_translate_seperator(previous);
@@ -305,6 +318,9 @@ const char *sdl_ui_menu_slider_helper(int activated, ui_callback_data_t param, c
             resources_set_int(resource_name, new_value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_SLIDER, resource_name, previous, min, max);
+#endif
         return buf;
     }
 

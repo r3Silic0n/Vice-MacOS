@@ -34,6 +34,10 @@
 #include "menu_ram.h"
 #include "resources.h"
 #include "uimenu.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 static const char *sdl_ui_menu_ram_slider_helper(int activated, ui_callback_data_t param, const char *resource_name, const int min, const int max)
 {
@@ -52,6 +56,9 @@ static const char *sdl_ui_menu_ram_slider_helper(int activated, ui_callback_data
             resources_set_int(resource_name, new_value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_SLIDER, resource_name, previous, min, max);
+#endif
         return buf;
     }
 

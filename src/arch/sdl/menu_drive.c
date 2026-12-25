@@ -1278,6 +1278,9 @@ static UI_MENU_CALLBACK(custom_AutostartDelay_callback)
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_INT, "AutostartDelay", previous, 0, 1000);
+#endif
         sprintf(buf, "%d seconds", previous);
         return buf;
     }
@@ -1380,6 +1383,9 @@ static UI_MENU_CALLBACK(custom_drive_volume_callback)
             resources_set_int("DriveSoundEmulationVolume", new_value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_SLIDER, "DriveSoundEmulationVolume", previous, 0, 4000);
+#endif
         sprintf(buf, "%3i%%", (previous * 100) / 4000);
         return buf;
     }

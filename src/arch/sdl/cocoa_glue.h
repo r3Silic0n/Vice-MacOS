@@ -39,4 +39,7 @@ int   cocoa_drive_state(int number, int enabled);
 extern int cocoa_live_resize;               /* the user is dragging a window border */
 void *cocoa_window(SDL_Window *window);     /* NSWindow */
 
+/* called by the callbacks of menu entries when they are asked for their value */
+void  cocoa_note_edit(int edit, const char *resource, int number, int min, int max);
+
 #endif

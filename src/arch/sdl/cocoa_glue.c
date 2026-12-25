@@ -148,6 +148,24 @@ static int is_choice(const ui_menu_entry_t *item)
     return n > 1;
 }
 
+/* The callbacks of the values tell what they are when they are asked for the text
+ * to show, see menu_common.c */
+static struct {
+    int edit;
+    int number;
+    int min, max;
+    char resource[64];
+} noted;
+
+void cocoa_note_edit(int edit, const char *resource, int number, int min, int max)
+{
+    noted.edit = edit;
+    noted.number = number;
+    noted.min = min;
+    noted.max = max;
+    snprintf(noted.resource, sizeof noted.resource, "%s", resource);
+}
+
 void cu_get(void *menu, int idx, cu_item_t *out)
 {
     ui_menu_entry_t *item = (ui_menu_entry_t *)menu + idx;
@@ -163,6 +181,7 @@ void cu_get(void *menu, int idx, cu_item_t *out)
         return;
     }
 
+    noted.edit = CU_EDIT_NONE;
     text = sdl_ui_menu_item_text(item);
     if (text != NULL && strcmp(text, MENU_NOT_AVAILABLE_STRING) == 0) {
         out->enabled = 0;
@@ -203,6 +222,14 @@ void cu_get(void *menu, int idx, cu_item_t *out)
 
     out->dialog = item->type == MENU_ENTRY_DIALOG || out->kind == CU_VALUE;
 
+    if (noted.edit != CU_EDIT_NONE && (out->kind == CU_VALUE || out->kind == CU_ACTION)) {
+        out->edit = noted.edit;
+        out->number = noted.number;
+        out->min = noted.min;
+        out->max = noted.max;
+        memcpy(out->resource, noted.resource, sizeof out->resource);
+    }
+
     if (item->action > ACTION_NONE) {
         ui_action_map_t *map = ui_action_map_get(item->action);
 
@@ -241,6 +268,52 @@ int cu_request(void *menu, int idx, const char *title)
     pending_menu = menu;
     pending_idx = idx;
     snprintf(pending_title, sizeof pending_title, "%s", title);
+    return 1;
+}
+
+int cu_slide(const char *resource, int value)
+{
+    if (sdl_menu_state || resources_set_int(resource, value) < 0) {
+        return 0;
+    }
+    if (machine_class != VICE_MACHINE_VSID) {
+        sdl_ui_refresh();
+    }
+    return 1;
+}
+
+static struct {
+    int edit;
+    int number;
+    char *text;
+    char resource[64];
+} entered;
+
+int cu_enter(const char *resource, int edit, const char *value, int min, int max)
+{
+    if (sdl_menu_state || entered.edit != CU_EDIT_NONE) {
+        return 0;
+    }
+    if (edit != CU_EDIT_TEXT) {
+        char *end;
+        long number;
+
+        while (*value == ' ') {
+            value++;
+        }
+        number = strtol(value, &end, 0);
+        if (end == value) {
+            return 0;
+        }
+        if (min != max) {
+            number = number < min ? min : number > max ? max : number;
+        }
+        entered.number = (int)number;
+    } else {
+        entered.text = lib_strdup(value);
+    }
+    snprintf(entered.resource, sizeof entered.resource, "%s", resource);
+    entered.edit = edit;
     return 1;
 }
 
@@ -356,7 +429,24 @@ void cocoa_run_pending(void)
         pending_menu = NULL;
         pending_action = ACTION_NONE;
         pending_tde = 0;
+        entered.edit = CU_EDIT_NONE;
+        lib_free(entered.text);
+        entered.text = NULL;
         return;
+    }
+
+    if (entered.edit != CU_EDIT_NONE) {
+        int result = entered.edit == CU_EDIT_TEXT
+            ? resources_set_value_string(entered.resource, entered.text)
+            : resources_set_int(entered.resource, entered.number);
+
+        entered.edit = CU_EDIT_NONE;
+        lib_free(entered.text);
+        entered.text = NULL;
+        if (result < 0) {
+            co_sb_note("This value could not be set");
+        }
+        co_state_changed();
     }
 
     if (pending_tde != 0) {

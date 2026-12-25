@@ -40,6 +40,10 @@
 #include "util.h"
 
 #include "menu_sound.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 UI_MENU_DEFINE_TOGGLE(Sound)
@@ -62,6 +66,9 @@ static UI_MENU_CALLBACK(custom_volume_callback)
             resources_set_int("SoundVolume", new_value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_SLIDER, "SoundVolume", previous, 0, 100);
+#endif
         sprintf(buf, "%i%%", previous);
         return buf;
     }
@@ -87,6 +94,9 @@ static UI_MENU_CALLBACK(custom_buffer_size_callback)
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_INT, "SoundBufferSize", previous, 0, 0);
+#endif
         sprintf(buf, "%i msec", previous);
         return buf;
     }
@@ -112,6 +122,9 @@ static UI_MENU_CALLBACK(custom_frequency_callback)
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_INT, "SoundSampleRate", previous, 0, 0);
+#endif
         if (previous != 22050 && previous != 44100 && previous != 48000) {
             sprintf(buf, "%i Hz", previous);
             return buf;

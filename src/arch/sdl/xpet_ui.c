@@ -76,6 +76,10 @@
 #include "uimenu.h"
 #include "uistatusbar.h"
 #include "vkbd.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
+#include "cocoa_glue.h"
+#endif
 
 
 static ui_menu_entry_t xpet_main_menu[] = {
@@ -243,6 +247,9 @@ static UI_MENU_CALLBACK(custom_cb2_lowpass_filter_callback)
             lib_free(value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_INT, "CB2Lowpass", previous, 1, SOUND_SAMPLE_RATE);
+#endif
         sprintf(buf, "%i Hz", previous);
         return buf;
     }

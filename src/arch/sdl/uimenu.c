@@ -2020,6 +2020,9 @@ const char *sdl_ui_menu_video_slider_helper(int activated, ui_callback_data_t pa
             resources_set_int(resource_name, new_value);
         }
     } else {
+#ifdef VICE_COCOA_UI
+        cocoa_note_edit(CU_EDIT_SLIDER, resource_name, previous, min, max);
+#endif
         return buf;
     }
 
