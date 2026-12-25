@@ -361,7 +361,7 @@ static BOOL isChoice(const cu_item_t *item)
 /* ------------------------------------------------------------------ */
 /* contents of a page: cards with rows */
 
-enum { ROW_SWITCH, ROW_POPUP, ROW_PAGE, ROW_SLIDER, ROW_NUMBER, ROW_TEXT, ROW_FILE, ROW_VALUE, ROW_ACTION,
+enum { ROW_SWITCH, ROW_POPUP, ROW_PAGE, ROW_SLIDER, ROW_NUMBER, ROW_TEXT, ROW_FILE, ROW_VALUE, ROW_ACTION, ROW_LINK,
        ROW_SHORTCUT, ROW_DEFAULT_SHORTCUTS };
 
 @interface CUOption : NSObject
@@ -478,6 +478,10 @@ static CURow *makeRow(void *menu, int index, const cu_item_t *it, CUPage *page)
                 case CU_EDIT_TEXT:   [row setType:ROW_TEXT]; break;
                 case CU_EDIT_FILE:   [row setType:ROW_FILE]; break;
                 default:             [row setType:it->kind == CU_VALUE ? ROW_VALUE : ROW_ACTION]; break;
+            }
+            if (strcmp(it->title, "Define Keys and Controllers") == 0) {
+                /* it only opens a window, so it looks like the rows that open a page */
+                [row setType:ROW_LINK];
             }
             break;
     }
@@ -1882,6 +1886,7 @@ static CUSettingsController *settings = nil;
             break;
         }
 
+        case ROW_LINK:
         case ROW_PAGE: {
             CURowButton *button = [[CURowButton alloc] initWithFrame:NSMakeRect(0, number * rowHeight, width, rowHeight)];
             NSImage *image = symbolImage(@"chevron.right", 11);
@@ -1986,7 +1991,7 @@ static CUSettingsController *settings = nil;
     [label setAutoresizingMask:NSViewWidthSizable];
     [[label cell] setLineBreakMode:NSLineBreakByTruncatingTail];
     [card addSubview:label];
-    if ([row type] == ROW_PAGE) {
+    if ([row type] == ROW_PAGE || [row type] == ROW_LINK) {
         [card addSubview:[row control]];    /* on top, it gets all clicks */
     }
     [row setLabel:label];

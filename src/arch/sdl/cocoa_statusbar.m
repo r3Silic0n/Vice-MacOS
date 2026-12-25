@@ -850,7 +850,7 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
         [self add:@"Allow Keyboard Joysticks" command:CU_CMD_JOY_KEYSET unit:0 drive:0 to:menu];
         [self check:cu_joy_keyset() in:menu];
         {
-            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Keys and Controllers\u2026"
+            NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Define Keys and Controllers\u2026"
                                                           action:@selector(showControllers:) keyEquivalent:@""];
 
             [item setTarget:self];

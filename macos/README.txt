@@ -34,7 +34,7 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
-2026-12-25  Keys and Controllers: one window to set up the joystick keys and the game
+2026-12-25  Define Keys and Controllers: one window to set up the joystick keys and the game
             controllers. Click a direction, then press the key, button or stick. "Set
             All" asks for the directions and fire in turn, what is pressed lights up.
             It's in the joystick menu of the status bar and in Settings > Joysticks.

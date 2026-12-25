@@ -1104,7 +1104,7 @@ const ui_menu_entry_t joystick_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },
@@ -1228,7 +1228,7 @@ const ui_menu_entry_t joystick_c64_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },
@@ -1352,7 +1352,7 @@ const ui_menu_entry_t joystick_c64dtv_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },
@@ -1474,7 +1474,7 @@ const ui_menu_entry_t joystick_plus4_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },
@@ -1591,7 +1591,7 @@ const ui_menu_entry_t joystick_vic20_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },
@@ -1691,7 +1691,7 @@ const ui_menu_entry_t joystick_userport_only_menu[] = {
         .callback = toggle_JoyMenuControl_callback
     },
 #ifdef VICE_COCOA_UI
-    {   .string   = "Keys and controllers",
+    {   .string   = "Define Keys and Controllers",
         .type     = MENU_ENTRY_OTHER,
         .callback = keys_and_controllers_callback
     },

@@ -12,7 +12,7 @@
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd); : "${TC:?}" "${OUT:?}"
 export PATH=$TC/bin:$PATH TZ=${TZ:-Europe/Budapest}
-VERSION=${VERSION:-261225.17}; O=$TC/out
+VERSION=${VERSION:-261225.18}; O=$TC/out
 mkdir -p "$OUT/build" "$OUT/tmp"
 
 [ -x "$SRC/configure" ] || (cd "$SRC" && ./autogen.sh)
