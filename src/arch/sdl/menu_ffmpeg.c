@@ -132,7 +132,15 @@ static UI_MENU_CALLBACK(save_movie_callback)
             width = sdl_active_canvas->draw_buffer->draw_buffer_width;
             height = sdl_active_canvas->draw_buffer->draw_buffer_height;
             memcpy(sdl_active_canvas->draw_buffer->draw_buffer, sdl_ui_get_draw_buffer(), width * height);
-            util_add_extension(&name, ffmpeg_drv->default_extension);
+            if (ffmpeg_drv->default_extension != NULL) {
+                util_add_extension(&name, ffmpeg_drv->default_extension);
+            } else {
+                /* the formats are named after the extension, eg "avi" */
+                const char *format = NULL;
+
+                resources_get_string_sprintf("%sFormat", &format, videodriver);
+                util_add_extension(&name, format);
+            }
             if (screenshot_save(videodriver, name, sdl_active_canvas) < 0) {
                 ui_error("Cannot save movie.");
             }

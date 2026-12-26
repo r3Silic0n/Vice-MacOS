@@ -82,7 +82,11 @@
  * manager order, FMOpl slots left out */
 #define US_SIDTYPE_FMOPL   4  /* USBSIDlogicalslot sid_type of an FMOpl slot */
 #define US_ENUM_MAX        8  /* Attached boards kept in enumerate cache */
+#ifdef VICE_COCOA_UI
+#define US_ENUM_MAX_AGE    (10 * TICK_PER_SECOND) /* the settings window asks all the time */
+#else
 #define US_ENUM_MAX_AGE    (2 * TICK_PER_SECOND)  /* Cache age before UI queries enumerate again */
+#endif
 #define US_LIST_LEN      (USBSID_MAX_BOARDS * USBSID_SERIAL_LEN)  /* SidUSBSIDBoards copy */
 
 static int rc = -1, sids_found = -1, no_sids = -1;

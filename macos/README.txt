@@ -2,7 +2,7 @@ VICE 3.11 - native macOS (Aqua) version for Apple Silicon
 r3Silic0n, 2026-12-26
 
 Requires macOS 11 or later on an Apple Silicon Mac. Nothing else has to be
-installed: SDL2 and libpng are built in, each application carries its own ROMs.
+installed: all libraries are built in, each application carries its own ROMs.
 
   x64sc    Commodore 64          xplus4   Plus/4, C16
   x128     Commodore 128         xpet     PET
@@ -32,9 +32,13 @@ WHAT IS NATIVE
 - Monitor in its own window with command history (up/down) and buttons
 - Message, text, slider and snapshot slot dialogs, help texts, About window
 Files can be dropped on the window or on the application icon.
-F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-26  Sound can be recorded as MP3, FLAC and Ogg Vorbis. MP3@64 and the userport
+            FunMP3 player play MP3 files. USBSID-Pico: with one of these on USB when the
+            emulator starts, it's in the list of the SID models; not tried with a real one.
+            Fixed: a sound recording started from the menus could end in "Recording device
+            ... doesn't exist!". Movies get the extension .avi if none is given.
 2026-12-26  The disk, tape and cartridge windows show at once when something changes in
             the folder or a volume is mounted; the selection and the place stay.
             Restoring defaults (settings, shortcuts, controllers) and clearing the
@@ -112,13 +116,14 @@ CHANGES
 2026-12-24  First version.
 
 NOT BUILT IN
-MP3/FLAC/Ogg recording, MP3@64 decoding, ethernet and USBSID-Pico.
+Ethernet: macOS only lets the administrator use the network card directly.
 
 SETTINGS
 Stored in ~/.config/vice/sdl-vicerc, shared with the official SDL2 version.
 
 SOURCE
-VICE is free software under the GNU GPL version 2 or later (COPYING.txt).
+VICE is free software under the GNU GPL version 2 or later (COPYING.txt). The
+licenses of the libraries that are built in: THIRD-PARTY.txt.
 Based on the 3.11 release, revision 46552 (https://vice-emu.sourceforge.io).
 The source of this version: https://github.com/r3tr0hun/Vice-MacOS
 vice-3.11-aqua.patch contains all changes to VICE. Build with

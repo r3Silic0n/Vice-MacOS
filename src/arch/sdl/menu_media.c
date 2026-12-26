@@ -59,6 +59,9 @@ static UI_MENU_CALLBACK(start_recording_callback)
         if (parameter != NULL) {
             char *name = NULL;
 
+            /* the menu this belongs to can be rebuilt while the dialog is open */
+            parameter = lib_strdup(parameter);
+
             name = sdl_ui_file_selection_dialog("Choose audio file to record to", FILEREQ_MODE_CHOOSE_FILE);
             if (name != NULL) {
                 util_add_extension(&name, parameter);
@@ -66,6 +69,7 @@ static UI_MENU_CALLBACK(start_recording_callback)
                 resources_set_string("SoundRecordDeviceName", parameter);
                 lib_free(name);
             }
+            lib_free(parameter);
         }
     } else {
         if (parameter != NULL) {

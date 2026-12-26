@@ -6,19 +6,19 @@
 # TC/bin  aarch64-apple-darwin-{clang,clang++,ar,ranlib,strip}: wrappers around
 #         clang and ld64.lld with a macOS 11 SDK
 # TC/out  prefix with static SDL2, SDL2_image, libpng and lib/libcompat.a
-#         (built from macos/compat.c)
+#         (built from macos/compat.c), and those of build-libs.sh
 # Also needed: autoconf, automake, bison, flex, xa65, rsvg-convert, ImageMagick,
 # png2icns, texinfo, xmllint, zip and rcodesign (ad-hoc signature).
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd); : "${TC:?}" "${OUT:?}"
 export PATH=$TC/bin:$PATH TZ=${TZ:-Europe/Budapest}
-VERSION=${VERSION:-261226.4}; O=$TC/out
+VERSION=${VERSION:-261226.5}; O=$TC/out
 mkdir -p "$OUT/build" "$OUT/tmp"
 
 [ -x "$SRC/configure" ] || (cd "$SRC" && ./autogen.sh)
 cd "$OUT/build"
-[ -f Makefile ] || AR=aarch64-apple-darwin-ar RANLIB=aarch64-apple-darwin-ranlib CC=aarch64-apple-darwin-clang CXX=aarch64-apple-darwin-clang++ OBJC=aarch64-apple-darwin-clang CFLAGS="-O3" CXXFLAGS="-O3" OBJCFLAGS="-O2" CPPFLAGS="-I$O/include" LDFLAGS="-L$O/lib" LIBS="$O/lib/libcompat.a" PKG_CONFIG_LIBDIR=$O/lib/pkgconfig PKG_CONFIG_PATH= PKG_CONFIG="pkg-config --static" ac_cv_file__opt_local_include=no ac_cv_file__opt_local_include_libomp=no ac_cv_file__opt_local_lib=no ac_cv_file__opt_local_lib_libomp=no ac_cv_file__opt_homebrew_include=no ac_cv_file__opt_homebrew_include_libomp=no ac_cv_file__opt_homebrew_lib=no ac_cv_file__opt_homebrew_lib_libomp=no ac_cv_file__usr_local_include=no ac_cv_file__usr_local_include_libomp=no ac_cv_file__usr_local_lib=no ac_cv_file__usr_local_lib_libomp=no \
-  "$SRC/configure" --host=aarch64-apple-darwin20 --build=x86_64-pc-linux-gnu --enable-macos-minimum-version=11.0 --enable-sdl2ui --enable-cocoaui --with-fastsid --with-residfp --enable-midi --disable-html-docs --disable-openmp --disable-shared --enable-static --without-libusb --without-flac --without-mpg123 --without-lame --without-vorbis --with-libcurl
+[ -f Makefile ] || AR=aarch64-apple-darwin-ar RANLIB=aarch64-apple-darwin-ranlib CC=aarch64-apple-darwin-clang CXX=aarch64-apple-darwin-clang++ OBJC=aarch64-apple-darwin-clang CFLAGS="-O3" CXXFLAGS="-O3" OBJCFLAGS="-O2" CPPFLAGS="-I$O/include" LDFLAGS="-L$O/lib" LIBS="$O/lib/libcompat.a -framework IOKit -framework CoreFoundation -framework Security" PKG_CONFIG_LIBDIR=$O/lib/pkgconfig PKG_CONFIG_PATH= PKG_CONFIG="pkg-config --static" ac_cv_file__opt_local_include=no ac_cv_file__opt_local_include_libomp=no ac_cv_file__opt_local_lib=no ac_cv_file__opt_local_lib_libomp=no ac_cv_file__opt_homebrew_include=no ac_cv_file__opt_homebrew_include_libomp=no ac_cv_file__opt_homebrew_lib=no ac_cv_file__opt_homebrew_lib_libomp=no ac_cv_file__usr_local_include=no ac_cv_file__usr_local_include_libomp=no ac_cv_file__usr_local_lib=no ac_cv_file__usr_local_lib_libomp=no \
+  "$SRC/configure" --host=aarch64-apple-darwin20 --build=x86_64-pc-linux-gnu --enable-macos-minimum-version=11.0 --enable-sdl2ui --enable-cocoaui --with-fastsid --with-residfp --enable-midi --disable-html-docs --disable-openmp --disable-shared --enable-static --with-flac --with-mpg123 --with-lame --with-static-lame --with-vorbis --with-libcurl
 make -j"$(nproc)"
 
 cd "$OUT"
@@ -85,7 +85,7 @@ mk vsid C64 vsid "SID player" "sid psid"
 for t in c1541 tools/petcat/petcat tools/cartconv/cartconv; do cp "$OUT"/build/src/$t $D/tools/; aarch64-apple-darwin-strip -x -S $D/tools/$(basename $t); done
 for t in $D/tools/*; do rcodesign sign $t >/dev/null 2>&1; done
 for a in $D/*.app; do rcodesign sign $a > "$OUT"/tmp/sign.log 2>&1 || { cat "$OUT"/tmp/sign.log; exit 1; }; done
-cp "$SRC"/COPYING $D/COPYING.txt; cp "$SRC"/NEWS $D/NEWS.txt; cp "$SRC"/macos/README.txt $D/README.txt
+cp "$SRC"/COPYING $D/COPYING.txt; cp "$SRC"/NEWS $D/NEWS.txt; cp "$SRC"/macos/README.txt "$SRC"/macos/THIRD-PARTY.txt $D/
 # everything that differs from the first commit, the original 3.11 source
 if first=$(git -C "$SRC" rev-list --max-parents=0 HEAD 2>/dev/null); then
   git -C "$SRC" diff "$first" -- . ':!macos' ':!README.md' ':!.gitignore' > $D/vice-3.11-aqua.patch
