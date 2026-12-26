@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /** \file   actions-settings.c
  * \brief   UI action implementations for settings management (SDL)
  *

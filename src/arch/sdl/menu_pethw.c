@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /*
  * menu_plus4hw.c - PLUS4 HW menu for SDL UI.
  *

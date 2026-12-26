@@ -3,10 +3,7 @@
 #
 #   TC=<toolchain> OUT=<work directory> macos/cross-build.sh
 #
-# TC/bin  aarch64-apple-darwin-{clang,clang++,ar,ranlib,strip}: wrappers around
-#         clang and ld64.lld with a macOS 11 SDK
-# TC/out  prefix with static SDL2, SDL2_image, libpng and lib/libcompat.a
-#         (built from macos/compat.c), and those of build-libs.sh
+# TC is made by toolchain.sh and build-libs.sh, run them first.
 # Also needed: autoconf, automake, bison, flex, xa65, rsvg-convert, ImageMagick,
 # png2icns, texinfo, xmllint, zip and rcodesign (ad-hoc signature).
 set -e
@@ -87,9 +84,12 @@ for t in $D/tools/*; do rcodesign sign $t >/dev/null 2>&1; done
 for a in $D/*.app; do rcodesign sign $a > "$OUT"/tmp/sign.log 2>&1 || { cat "$OUT"/tmp/sign.log; exit 1; }; done
 cp "$SRC"/COPYING $D/COPYING.txt; cp "$SRC"/NEWS $D/NEWS.txt; cp "$SRC"/macos/README.txt "$SRC"/macos/THIRD-PARTY.txt $D/
 sed -i "2s/.*/&, build $VERSION/" $D/README.txt
-# everything that differs from the first commit, the original 3.11 source
+cp "$SRC"/README $D/VICE-README.txt
+# the source; what differs from the first commit, the original 3.11, is the patch
 if first=$(git -C "$SRC" rev-list --max-parents=0 HEAD 2>/dev/null); then
-  git -C "$SRC" diff "$first" -- . ':!macos' ':!README.md' ':!.gitignore' > $D/vice-3.11-aqua.patch
+ mkdir -p $D/source; git -C "$SRC" archive --prefix=vice-3.11-macos-$VERSION/ HEAD | xz -9e > $D/source/vice-src.tar.xz
+ git -C "$SRC" diff "$first" HEAD -- . ':!macos' ':!README.md' ':!TODO.md' ':!.gitignore' > $D/source/vice-3.11-aqua.patch
 fi
+[ ! -f "$TC/libraries-src.tar.xz" ] || cp "$TC/libraries-src.tar.xz" $D/source/
 find pkg -exec touch -h {} +
 rm -f $N.zip; (cd pkg && zip -qry -9 ../$N.zip $N); ls -la $N.zip

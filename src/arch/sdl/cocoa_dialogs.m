@@ -557,7 +557,7 @@ void co_about(const char *credits)
         NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
         NSString *text = [NSString stringWithFormat:
             @"%@\nNative macOS (Aqua) version for Apple Silicon:\nCsaba Virag\nassisted by Claude Opus 5.6 (Anthropic)\nr3Silic0n \u2014 github.com/r3Silic0n\n"
-            @"Based on the SDL2 port of VICE.\nFree software, GNU GPL version 2 or later.\n",
+            @"Based on the SDL2 port of VICE.\nFree software, GNU GPL version 2 or later, without any warranty.\n",
             CUString(credits)];
         NSDictionary *attributes, *options;
 

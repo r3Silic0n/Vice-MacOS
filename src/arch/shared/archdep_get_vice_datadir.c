@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /** \file   archdep_get_vice_datadir.c
  * \brief   Get path to data dir for Gtk3
  *

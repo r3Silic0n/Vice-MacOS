@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /*
  * menu_vic20cart.c - Implementation of the vic20 cartridge settings menu for the SDL UI.
  *

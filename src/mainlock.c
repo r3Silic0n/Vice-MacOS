@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
 /** \file   mainlock.c
  * \brief   VICE mutex used to synchronise access to the VICE api and data
  *

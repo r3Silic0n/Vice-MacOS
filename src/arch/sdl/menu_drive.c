@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /*
  * menu_drive.c - Implementation of the common drive settings menu for the SDL UI.
  *

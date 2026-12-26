@@ -1,3 +1,4 @@
+dnl Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25
 dnl This file is part of VICE, the Versatile Commodore Emulator.
 dnl See README for copyright notice.
 dnl

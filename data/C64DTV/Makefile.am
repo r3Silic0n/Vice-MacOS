@@ -1,3 +1,4 @@
+# Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25
 c64dtvdir = $(VICE_DATADIR)/C64DTV
 
 roms = \

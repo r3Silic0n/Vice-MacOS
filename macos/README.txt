@@ -1,6 +1,10 @@
 VICE 3.11 - native macOS (Aqua) version for Apple Silicon
 r3Silic0n, 2026-12-26
 
+This is an unofficial version, made by r3Silic0n (Csaba Virag). VICE itself is the
+work of the VICE team, who have nothing to do with this version: please don't report
+its problems to them. There is no warranty of any kind.
+
 Requires macOS 11 or later on an Apple Silicon Mac. Nothing else has to be
 installed: all libraries are built in, each application carries its own ROMs.
 
@@ -34,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-26  The complete source is part of the package. Every file of VICE that was changed
+            says so. The programs work the same as in build 261226.7.
 2026-12-26  The About panel shows the number of the macOS build next to VICE's version. It's
             also in the log, in README.txt and in the name of the folder.
 2026-12-26  Fixed: a screenshot to the desktop was only saved after the pause had ended.
@@ -124,10 +130,17 @@ Ethernet: macOS only lets the administrator use the network card directly.
 SETTINGS
 Stored in ~/.config/vice/sdl-vicerc, shared with the official SDL2 version.
 
-SOURCE
-VICE is free software under the GNU GPL version 2 or later (COPYING.txt). The
-licenses of the libraries that are built in: THIRD-PARTY.txt.
-Based on the 3.11 release, revision 46552 (https://vice-emu.sourceforge.io).
-The source of this version: https://github.com/r3tr0hun/Vice-MacOS
-vice-3.11-aqua.patch contains all changes to VICE. Build with
+LICENSE AND SOURCE
+VICE is free software under the GNU GPL version 2 or later (COPYING.txt). Its authors
+and copyright notices: VICE-README.txt. The ROM files are not covered by the GPL, they
+are copyrighted by Commodore Business Machines and others, see the end of that file.
+The licenses of the libraries that are built in: THIRD-PARTY.txt.
+
+Based on the 3.11 release, revision 46552 (https://vice-emu.sourceforge.io), modified
+in December 2026. The complete source is in the folder "source":
+  vice-src.tar.xz         this version of VICE; the scripts it was built with are
+                          in its folder "macos"
+  libraries-src.tar.xz    the libraries that are built in, unchanged
+  vice-3.11-aqua.patch    all changes to VICE 3.11
+It is also at https://github.com/r3tr0hun/Vice-MacOS. To build it on a Mac:
   ./autogen.sh && ./configure --enable-sdl2ui --enable-cocoaui && make

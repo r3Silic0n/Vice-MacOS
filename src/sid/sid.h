@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /** \file   sid.h
  * \brief   MOS6581 (SID) emulation, hooks to actual implementation - header
  *

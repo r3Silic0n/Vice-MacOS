@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /*
  * menu_plus4cart.c - Implementation of the plus4 cartridge settings menu for the SDL UI.
  *

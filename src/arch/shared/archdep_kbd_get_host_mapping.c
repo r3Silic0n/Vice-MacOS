@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /** \file   archdep_kbd_get_host_mapping.c
  * \brief   guess the hosts keyboard layout
  * \author  groepaz <groepaz@gmx.net>

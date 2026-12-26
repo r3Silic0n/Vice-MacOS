@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
 /*
  * xpet_ui.c - Implementation of the PET-specific part of the UI.
  *
