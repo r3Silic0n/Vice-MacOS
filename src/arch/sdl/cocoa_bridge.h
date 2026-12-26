@@ -213,6 +213,7 @@ int   co_message(const char *title, const char *message, int mode);
 int   co_choose(const char *title, const char **items, const int *enabled, int count, int selected);
 void  co_show_text(const char *title, const char *text);
 void  co_about(const char *credits);
+const char *co_build(void);                     /* number of this macOS version, from Info.plist */
 void  co_poll_show(const char *title, const char *text);
 void  co_poll_hide(void);
 

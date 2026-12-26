@@ -12,7 +12,7 @@
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd); : "${TC:?}" "${OUT:?}"
 export PATH=$TC/bin:$PATH TZ=${TZ:-Europe/Budapest}
-VERSION=${VERSION:-261226.6}; O=$TC/out
+VERSION=${VERSION:-$(cat "$SRC/macos/BUILD")}; O=$TC/out
 mkdir -p "$OUT/build" "$OUT/tmp"
 
 [ -x "$SRC/configure" ] || (cd "$SRC" && ./autogen.sh)
@@ -23,7 +23,7 @@ make -j"$(nproc)"
 
 cd "$OUT"
 "$SRC/macos/make-manual.sh" "$OUT/manual"
-N=VICE-3.11-macOS-arm64-Aqua; rm -rf pkg; mkdir -p pkg/$N/tools; D=pkg/$N
+N=VICE-3.11-macOS-arm64-Aqua-$VERSION; rm -rf pkg; mkdir -p pkg/$N/tools; D=pkg/$N
 mk() { # exe dir icon "Name" exts
  A=$D/$1.app/Contents; mkdir -p $A/MacOS $A/Resources/share/vice
  cp "$OUT"/build/src/$1 $A/MacOS/$1; aarch64-apple-darwin-strip -x -S $A/MacOS/$1 2>/dev/null
@@ -48,7 +48,7 @@ mk() { # exe dir icon "Name" exts
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>3.11</string>
 <key>CFBundleVersion</key><string>$VERSION</string>
-<key>CFBundleGetInfoString</key><string>VICE 3.11 $4 emulator</string>
+<key>CFBundleGetInfoString</key><string>VICE 3.11 $4 emulator, macOS build $VERSION</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>LSArchitecturePriority</key><array><string>arm64</string></array>
@@ -86,6 +86,7 @@ for t in c1541 tools/petcat/petcat tools/cartconv/cartconv; do cp "$OUT"/build/s
 for t in $D/tools/*; do rcodesign sign $t >/dev/null 2>&1; done
 for a in $D/*.app; do rcodesign sign $a > "$OUT"/tmp/sign.log 2>&1 || { cat "$OUT"/tmp/sign.log; exit 1; }; done
 cp "$SRC"/COPYING $D/COPYING.txt; cp "$SRC"/NEWS $D/NEWS.txt; cp "$SRC"/macos/README.txt "$SRC"/macos/THIRD-PARTY.txt $D/
+sed -i "2s/.*/&, build $VERSION/" $D/README.txt
 # everything that differs from the first commit, the original 3.11 source
 if first=$(git -C "$SRC" rev-list --max-parents=0 HEAD 2>/dev/null); then
   git -C "$SRC" diff "$first" -- . ':!macos' ':!README.md' ':!.gitignore' > $D/vice-3.11-aqua.patch

@@ -35,6 +35,7 @@
 #include "vice.h"
 #ifdef VICE_COCOA_UI
 #include "mainlock.h"
+#include "arch/sdl/cocoa_bridge.h"
 void cocoa_ui_loop(void);
 #endif
 
@@ -147,6 +148,9 @@ static void vice_banner(void)
     log_message(LOG_DEFAULT, LOG_COL_LWHITE "*** VICE Version %s, rev %s ***" LOG_COL_OFF, VERSION, VICE_SVN_REV_STRING);
 #else
     log_message(LOG_DEFAULT, LOG_COL_LWHITE "*** VICE Version %s ***" LOG_COL_OFF, VERSION);
+#endif
+#ifdef VICE_COCOA_UI
+    log_message(LOG_DEFAULT, "macOS build %s", co_build());
 #endif
     log_message(LOG_DEFAULT, " ");
 

@@ -538,12 +538,25 @@ void co_show_text(const char *title, const char *text)
     }
 }
 
+/* VICE's own version stays the same, this one tells the builds for the Mac apart */
+const char *co_build(void)
+{
+    static char build[32];
+
+    @autoreleasepool {
+        id value = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
+
+        snprintf(build, sizeof build, "%s", [value isKindOfClass:[NSString class]] ? [value UTF8String] : "unknown");
+    }
+    return build;
+}
+
 void co_about(const char *credits)
 {
     @autoreleasepool {
         NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
         NSString *text = [NSString stringWithFormat:
-            @"%@\nNative macOS (Aqua) version for Apple Silicon:\nCsaba Virag\nr3Silic0n \u2014 github.com/r3Silic0n\n"
+            @"%@\nNative macOS (Aqua) version for Apple Silicon:\nCsaba Virag\nassisted by Claude Opus 5.6 (Anthropic)\nr3Silic0n \u2014 github.com/r3Silic0n\n"
             @"Based on the SDL2 port of VICE.\nFree software, GNU GPL version 2 or later.\n",
             CUString(credits)];
         NSDictionary *attributes, *options;
@@ -555,7 +568,7 @@ void co_about(const char *credits)
             style, NSParagraphStyleAttributeName, nil];
         options = [NSDictionary dictionaryWithObjectsAndKeys:
             [@"VICE " stringByAppendingString:CUString(cu_machine_name())], @"ApplicationName",
-            CUString(cu_version()), @"ApplicationVersion",
+            [NSString stringWithFormat:@"%@ \u2013 macOS build %s", CUString(cu_version()), co_build()], @"ApplicationVersion",
             @"", @"Version",
             [[NSAttributedString alloc] initWithString:text attributes:attributes], @"Credits", nil];
         [NSApp activateIgnoringOtherApps:YES];

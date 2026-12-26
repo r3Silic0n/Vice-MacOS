@@ -34,6 +34,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-26  The About panel shows the number of the macOS build next to VICE's version. It's
+            also in the log, in README.txt and in the name of the folder.
 2026-12-26  Fixed: a screenshot to the desktop was only saved after the pause had ended.
 2026-12-26  Sound can be recorded as MP3, FLAC and Ogg Vorbis. MP3@64 and the userport
             FunMP3 player play MP3 files. USBSID-Pico: with one of these on USB when the
