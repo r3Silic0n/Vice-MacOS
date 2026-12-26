@@ -337,6 +337,8 @@ static void append(NSMutableAttributedString *all, NSString *text, NSFont *font,
     BOOL wantAutostart;
     BOOL onlyAttach;
     BOOL isTape;
+    BOOL updating;              /* the list is replaced, the selection stays */
+    NSTimeInterval nextLook;
     NSString *lastKey;          /* user default with the last image */
 }
 - (id)initWithName:(NSString *)name extensions:(NSArray *)ext description:(NSString *)description
@@ -535,6 +537,26 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     return entry;
 }
 
+static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
+{
+    NSUInteger i;
+
+    if ([a count] != [b count]) {
+        return NO;
+    }
+    for (i = 0; i < [a count]; i++) {
+        CUFileEntry *x = [a objectAtIndex:i], *y = [b objectAtIndex:i];
+
+        if (![[x path] isEqualToString:[y path]] || [x isDir] != [y isDir]) {
+            return NO;
+        }
+        if (!onlyPaths && ([x size] != [y size] || ([x date] != [y date] && ![[x date] isEqual:[y date]]))) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 - (void)updatePlaces
 {
     NSMutableArray *result = [NSMutableArray array];
@@ -555,8 +577,21 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
             [result addObject:entry];
         }
     }
-    placeList = result;
-    [places reloadData];
+    if (!sameEntries(placeList, result, YES) || placeList == nil) {
+        NSInteger row = [places selectedRow];
+        NSString *chosen = row >= 0 && row < (NSInteger)[placeList count]
+            ? [(CUFileEntry *)[placeList objectAtIndex:(NSUInteger)row] path] : nil;
+        NSUInteger i;
+
+        placeList = result;
+        [places reloadData];
+        [places deselectAll:nil];
+        for (i = 0; chosen != nil && i < [result count]; i++) {
+            if ([[(CUFileEntry *)[result objectAtIndex:i] path] isEqualToString:chosen]) {
+                [places selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
+            }
+        }
+    }
 }
 
 - (void)sort
@@ -605,12 +640,11 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     [self selectionChanged];
 }
 
-- (void)showDirectory:(NSString *)dir select:(NSString *)wanted
+/* what is shown of a folder, nil if it can't be read */
+- (NSArray *)readDirectory:(NSString *)dir error:(NSError **)error
 {
     NSMutableArray *result = [NSMutableArray array];
-    NSError *error = nil;
-    NSArray *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:&error];
-    NSString *part;
+    NSArray *names = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:error];
 
     for (NSString *name in names) {
         CUFileEntry *entry;
@@ -625,8 +659,77 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
         }
         [result addObject:entry];
     }
+    return names != nil ? result : nil;
+}
+
+/* Called regularly while the window is open: shows what has changed in the folder,
+ * without moving the list or the selection. */
+- (void)lookForChanges:(NSTimer *)timer
+{
+    NSTimeInterval start = [NSDate timeIntervalSinceReferenceDate];
+    CUFileEntry *old = [self selected], *now;
+    NSArray *before = entries, *found;
+    NSPoint position;
+    NSUInteger i;
+
+    if (start < nextLook || directory == nil) {
+        return;
+    }
+    [self updatePlaces];
+    found = [self readDirectory:directory error:NULL];
+    if (found == nil) {
+        NSString *dir = directory;
+        BOOL isDir = NO;
+
+        /* deleted, renamed or ejected: show the next one above it */
+        while ([dir length] > 1 && !([[NSFileManager defaultManager] fileExistsAtPath:dir isDirectory:&isDir] && isDir)) {
+            dir = [dir stringByDeletingLastPathComponent];
+        }
+        if (![dir isEqualToString:directory]) {
+            [self showDirectory:dir select:nil];
+        }
+        return;
+    }
+    entries = found;
+    [self sort];
+    /* slow network drives and huge folders less often */
+    nextLook = start + 30 * ([NSDate timeIntervalSinceReferenceDate] - start);
+    if (sameEntries(before, entries, NO)) {
+        entries = before;
+        return;
+    }
+
+    position = [[[files enclosingScrollView] contentView] bounds].origin;
+    updating = YES;
+    [files deselectAll:nil];
+    [files reloadData];
+    for (i = 0; old != nil && i < [entries count]; i++) {
+        if ([[(CUFileEntry *)[entries objectAtIndex:i] path] isEqualToString:[old path]]) {
+            [files selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
+        }
+    }
+    updating = NO;
+    [[[files enclosingScrollView] contentView] scrollToPoint:position];
+    [[files enclosingScrollView] reflectScrolledClipView:[[files enclosingScrollView] contentView]];
+
+    now = [self selected];
+    if (old != nil && (now == nil || !sameEntries([NSArray arrayWithObject:old], [NSArray arrayWithObject:now], NO))) {
+        /* the image was changed or is gone, so its contents are read again */
+        [browser showPath:nil];
+        [cartridge showPath:nil];
+        [self selectionChanged];
+    }
+}
+
+- (void)showDirectory:(NSString *)dir select:(NSString *)wanted
+{
+    NSError *error = nil;
+    NSArray *result = [self readDirectory:dir error:&error];
+    NSString *part;
+
     directory = [dir copy];
-    entries = result;
+    entries = result != nil ? result : [NSArray array];
+    nextLook = 0;
     [self sort];
 
     /* the folder and everything above it */
@@ -646,7 +749,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     [files reloadData];
     [files scrollRowToVisible:0];
     [self selectPath:wanted];
-    if (names == nil) {
+    if (result == nil) {
         [nameLabel setStringValue:error != nil ? [error localizedDescription] : @"This folder can't be read"];
     }
 }
@@ -802,7 +905,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
 
 - (void)tableViewSelectionDidChange:(NSNotification *)note
 {
-    if ([note object] == files) {
+    if ([note object] == files && !updating) {
         [self selectionChanged];
     }
 }
@@ -887,6 +990,7 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     NSString *last = [defaults stringForKey:lastKey];
     NSString *dir = last != nil ? [last stringByDeletingLastPathComponent] : nil;
     NSInteger response;
+    NSTimer *timer;
     BOOL isDir = NO;
     char *result = NULL;
 
@@ -909,7 +1013,10 @@ static CUFileEntry *entryFor(NSString *path, NSString *name)
     }
     [window makeKeyAndOrderFront:nil];
     [window makeFirstResponder:files];
+    timer = [NSTimer timerWithTimeInterval:1 target:self selector:@selector(lookForChanges:) userInfo:nil repeats:YES];
+    [[NSRunLoop currentRunLoop] addTimer:timer forMode:NSModalPanelRunLoopMode];
     response = [NSApp runModalForWindow:window];
+    [timer invalidate];
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
 
     if (response == NSModalResponseOK && [self selected] != nil) {

@@ -35,6 +35,10 @@ Files can be dropped on the window or on the application icon.
 F10 still opens the classic in-screen menu, which is handy in fullscreen.
 
 CHANGES
+2026-12-26  The disk, tape and cartridge windows show at once when something changes in
+            the folder or a volume is mounted; the selection and the place stay.
+            Restoring defaults (settings, shortcuts, controllers) and clearing the
+            shortcuts or a fliplist ask first, also from the menus and by keyboard.
 2026-12-26  Settings: arrows instead of the buttons, a click anywhere in the row works.
             Restoring the default settings and clearing all shortcuts ask first.
 2026-12-26  Status bar: "Rec" is always there. Click on it to record video, sound or

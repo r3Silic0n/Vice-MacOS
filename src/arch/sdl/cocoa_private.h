@@ -45,6 +45,8 @@ void      CUOnMain(void (^block)(void));
     if (![NSThread isMainThread]) { __block type value; CUOnMain(^{ value = call; }); return value; }
 NSMenu   *CUSidMenu(void);                      /* VSID: SID model and all other SID settings */
 NSString *CUSidName(void);
+BOOL      CUAsk(NSString *question, NSString *info, NSString *button);
+BOOL      CUConfirmCommand(NSString *title);    /* asks if this menu entry throws something away */
 NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
 BOOL      CUPauseShortcut(NSEvent *event);
 NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */

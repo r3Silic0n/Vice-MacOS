@@ -222,6 +222,9 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     if ([self comesFromShortcut:sender]) {
         return;
     }
+    if (!CUConfirmCommand([ref title])) {
+        return;
+    }
     if (!cu_request([ref menu], [ref index], [[ref title] UTF8String])) {
         NSBeep();
     }
@@ -655,6 +658,52 @@ static void buildMenuBar(void)
 }
 
 /* ------------------------------------------------------------------ */
+
+BOOL CUAsk(NSString *question, NSString *info, NSString *button)
+{
+    NSAlert *alert = [[NSAlert alloc] init];
+    BOOL result;
+
+    [alert setMessageText:question];
+    [alert setInformativeText:info];
+    [alert addButtonWithTitle:button];
+    [alert addButtonWithTitle:@"Cancel"];
+    cu_modal_begin();
+    result = [alert runModal] == NSAlertFirstButtonReturn;
+    cu_modal_end();
+    return result;
+}
+
+BOOL CUConfirmCommand(NSString *title)
+{
+    static const struct {
+        const char *title, *question, *info, *button;
+    } commands[] = {
+        { "Restore default settings", "Restore the default settings?", "All settings of this emulator are changed.", "Restore" },
+        { "Load default hotkeys", "Restore the default shortcuts?",
+          "The shortcuts you have set for this emulator are removed.", "Restore" },
+        { "Clear hotkeys", "Remove all shortcuts?", "No command of this emulator will have a shortcut.", "Remove" },
+        { "Load default joystick map", "Restore the default controller map?",
+          "What you have set for the buttons and axes of the controllers is replaced.", "Restore" },
+        { "Clear fliplist", "Clear the fliplist?", "The disk images themselves are not deleted.", "Clear" },
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof commands / sizeof commands[0]; i++) {
+        if ([title isEqualToString:CUString(commands[i].title)]) {
+            return CUAsk(CUString(commands[i].question), CUString(commands[i].info), CUString(commands[i].button));
+        }
+    }
+    return YES;
+}
+
+int co_confirm(const char *command)
+{
+    CU_MAIN_RESULT(int, co_confirm(command))
+    @autoreleasepool {
+        return CUConfirmCommand(CUString(command)) ? 1 : 0;
+    }
+}
 
 /* what is offered where the SID is chosen: the models, and below them everything else */
 static void *sidMenu(int *model)

@@ -431,8 +431,11 @@ static CUJoyWindow *joyWindow = nil;
 
 - (void)useDefaults:(id)sender
 {
-    cu_joy_defaults(device);
     [self stop];
+    if (CUAsk(@"Restore the defaults?", @"The keys or buttons you have set for this device are replaced.", @"Restore")) {
+        cu_joy_defaults(device);
+    }
+    [window makeKeyAndOrderFront:nil];
 }
 
 - (void)failed:(NSString *)text

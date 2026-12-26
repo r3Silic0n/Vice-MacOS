@@ -27,6 +27,7 @@
 #endif
 
 /* run what was selected in a native menu, called from ui_dispatch_events() */
+int   cocoa_confirm_action(int action);
 void  cocoa_run_pending(void);
 
 char *cocoa_file_dialog(const char *title, int mode, int *image_index);

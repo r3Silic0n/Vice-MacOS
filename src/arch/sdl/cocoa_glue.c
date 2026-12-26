@@ -894,6 +894,25 @@ void cu_live_resize(int active)
     }
 }
 
+/* keyboard shortcuts ask the same as the menus */
+int cocoa_confirm_action(int action)
+{
+    switch (action) {
+        case ACTION_SETTINGS_DEFAULT:   return co_confirm("Restore default settings");
+        case ACTION_HOTKEYS_DEFAULT:    return co_confirm("Load default hotkeys");
+        case ACTION_HOTKEYS_CLEAR:      return co_confirm("Clear hotkeys");
+        case ACTION_FLIPLIST_CLEAR_8_0:
+        case ACTION_FLIPLIST_CLEAR_8_1:
+        case ACTION_FLIPLIST_CLEAR_9_0:
+        case ACTION_FLIPLIST_CLEAR_9_1:
+        case ACTION_FLIPLIST_CLEAR_10_0:
+        case ACTION_FLIPLIST_CLEAR_10_1:
+        case ACTION_FLIPLIST_CLEAR_11_0:
+        case ACTION_FLIPLIST_CLEAR_11_1: return co_confirm("Clear fliplist");
+        default: return 1;
+    }
+}
+
 void cocoa_run_pending(void)
 {
     if (sdl_menu_state) {

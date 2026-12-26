@@ -183,6 +183,7 @@ void  cu_hotkeys_default(void);
 
 void  co_show_manual(void);
 /* VSID: the event loop, calls "poll" regularly */
+int   co_confirm(const char *command);          /* CUConfirmCommand() for C */
 void  co_run_loop(void (*poll)(void));
 /* these release the emulation for a moment, if it has its own thread */
 void  cu_yield_begin(void);

@@ -1535,12 +1535,8 @@ static CUSettingsController *settings = nil;
         }
         return;
     }
-    if ([[row raw] isEqualToString:@"Restore default settings"]
-        && ![self ask:@"Restore the default settings?" info:@"All settings of this emulator are changed." button:@"Restore"]) {
-        return;
-    }
-    if ([[row raw] isEqualToString:@"Clear hotkeys"]
-        && ![self ask:@"Remove all shortcuts?" info:@"No command of this emulator will have a shortcut." button:@"Remove"]) {
+    if (!CUConfirmCommand([row raw])) {
+        [window makeKeyAndOrderFront:nil];
         return;
     }
     if ([row type] == ROW_PAGE) {

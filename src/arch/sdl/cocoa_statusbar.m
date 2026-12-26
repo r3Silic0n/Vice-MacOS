@@ -682,6 +682,9 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
 {
     NSInteger tag = [sender tag];
 
+    if ((tag & 0xff) == CU_CMD_FLIP_CLEAR && !CUConfirmCommand(@"Clear fliplist")) {
+        return;
+    }
     if (!cu_command((int)(tag & 0xff), (int)((tag >> 8) & 0xff), (int)((tag >> 16) & 0xff))) {
         NSBeep();
     }

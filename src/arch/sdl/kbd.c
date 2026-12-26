@@ -55,6 +55,9 @@
 #include "uimenu.h"
 #include "util.h"
 #include "vkbd.h"
+#ifdef VICE_COCOA_UI
+#include "cocoa_glue.h"
+#endif
 
 /* #define SDL_DEBUG */
 
@@ -322,6 +325,11 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
     if (map != NULL) {
 #ifdef SDL_DEBUG
         printf("Hotkey pressed for %d (%s)\n", map->action, ui_action_get_name(map->action));
+#endif
+#ifdef VICE_COCOA_UI
+        if (!cocoa_confirm_action(map->action)) {
+            return;
+        }
 #endif
         ui_action_trigger(map->action);
         return; /* do not pass keypress to emulated keyboard */
