@@ -522,8 +522,9 @@ static void screenshot_auto_screenshot_vsync_callback(void *param)
  */
 void screenshot_ui_auto_screenshot(void)
 {
-    if (monitor_is_inside_monitor()) {
-        /* screenshot immediately if monitor is open */
+    if (monitor_is_inside_monitor() || ui_pause_active()) {
+        /* screenshot immediately if monitor is open or the emulation is
+           paused, there is no vsync then */
         screenshot_auto_screenshot_vsync_callback((void *)ui_get_active_canvas());
     } else {
         /* queue screenshot grab on vsync to avoid tearing */

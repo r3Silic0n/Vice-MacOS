@@ -34,6 +34,7 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-26  Fixed: a screenshot to the desktop was only saved after the pause had ended.
 2026-12-26  Sound can be recorded as MP3, FLAC and Ogg Vorbis. MP3@64 and the userport
             FunMP3 player play MP3 files. USBSID-Pico: with one of these on USB when the
             emulator starts, it's in the list of the SID models; not tried with a real one.
