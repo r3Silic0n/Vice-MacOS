@@ -84,10 +84,10 @@ for t in $D/tools/*; do rcodesign sign $t >/dev/null 2>&1; done
 for a in $D/*.app; do rcodesign sign $a > "$OUT"/tmp/sign.log 2>&1 || { cat "$OUT"/tmp/sign.log; exit 1; }; done
 cp "$SRC"/COPYING $D/COPYING.txt; cp "$SRC"/NEWS $D/NEWS.txt; cp "$SRC"/macos/README.txt "$SRC"/macos/THIRD-PARTY.txt $D/
 sed -i "2s/.*/&, build $VERSION/" $D/README.txt
-cp "$SRC"/README $D/VICE-README.txt
+cp "$SRC"/README $D/VICE-README.txt; mkdir -p $D/source
 # the source; what differs from the first commit, the original 3.11, is the patch
 if first=$(git -C "$SRC" rev-list --max-parents=0 HEAD 2>/dev/null); then
- mkdir -p $D/source; git -C "$SRC" archive --prefix=vice-3.11-macos-$VERSION/ HEAD | xz -9e > $D/source/vice-src.tar.xz
+ git -C "$SRC" archive --prefix=vice-3.11-macos-$VERSION/ HEAD | xz -9e > $D/source/vice-src.tar.xz
  git -C "$SRC" diff "$first" HEAD -- . ':!macos' ':!README.md' ':!TODO.md' ':!.gitignore' > $D/source/vice-3.11-aqua.patch
 fi
 [ ! -f "$TC/libraries-src.tar.xz" ] || cp "$TC/libraries-src.tar.xz" $D/source/

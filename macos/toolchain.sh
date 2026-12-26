@@ -39,3 +39,12 @@ set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 S
 ./aarch64-apple-darwin-clang -O2 -c "$SRC/compat.c" -o "$TC/compat.o"
 rm -f "$TC/out/lib/libcompat.a"; ./aarch64-apple-darwin-ar rcs "$TC/out/lib/libcompat.a" "$TC/compat.o"
+# libcurl is that of macOS
+mkdir -p "$TC/out/lib/pkgconfig"
+cat > "$TC/out/lib/pkgconfig/libcurl.pc" <<S
+Name: libcurl
+Description: macOS system libcurl
+Version: 7.66.0
+Libs: -lcurl
+Cflags: -Dcurl_multi_poll=curl_multi_wait
+S
