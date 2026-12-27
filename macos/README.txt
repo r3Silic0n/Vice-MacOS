@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  A double click on the picture switches to fullscreen and back, as in the GTK3
+            version. Not while the mouse or a light pen is emulated.
 2026-12-27  If a drive can't read the attached disk image, it's changed to a type that can, as
             autostart does it: a 1581 to a 1541-II for a .d64. The status bar shows it.
             Autostart checked the type of drive 8 for the other drives too.

@@ -390,6 +390,14 @@ void ui_dispatch_events(void)
                 if (_mouse_enabled) {
                     mouse_button((int)(e.button.button), (e.button.state == SDL_PRESSED));
                 }
+#ifdef VICE_COCOA_UI
+                /* as in the GTK3 version, but not before the button is up again: the window
+                 * would change below it */
+                else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT && e.button.clicks == 2
+                         && !lightpen_enabled && machine_class != VICE_MACHINE_VSID) {
+                    ui_action_trigger(ACTION_FULLSCREEN_TOGGLE);
+                }
+#endif
                 break;
             default:
                 /* SDL_EventState(SDL_VIDEORESIZE, SDL_IGNORE); */
