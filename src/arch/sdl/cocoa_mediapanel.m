@@ -325,6 +325,7 @@ static void append(NSMutableAttributedString *all, NSString *text, NSFont *font,
     NSButton *attachButton;
     NSButton *autostartButton;
     NSButton *flipButton;       /* only disks */
+    BOOL flipStart;
     NSString *flipAttach;       /* the disk of the fliplist for the drive */
     NSTextField *nameLabel;
     CUImageBrowser *browser;    /* nil: cartridges */
@@ -981,7 +982,7 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
     if ([chosen count] == 1) {
         chosen = CUDiskSeries([chosen objectAtIndex:0]);
     }
-    if (!CUEditFliplist(cu_media_unit, cu_media_drive, [chosen count] > 0 ? chosen : nil, &attach)) {
+    if (!CUEditFliplist(cu_media_unit, cu_media_drive, [chosen count] > 0 ? chosen : nil, &attach, &flipStart)) {
         [window makeKeyAndOrderFront:nil];
         return;
     }
@@ -1076,7 +1077,7 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
         [defaults setObject:flipAttach forKey:lastKey];
         cu_read_only = [readOnly state] == NSControlStateValueOn;
         *index = 0;
-        *autostart = 0;
+        *autostart = flipStart ? 1 : 0;
         result = strdup([flipAttach fileSystemRepresentation]);
     }
     [window orderOut:nil];

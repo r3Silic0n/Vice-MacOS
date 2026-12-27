@@ -38,6 +38,10 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  If a drive can't read the attached disk image, it's changed to a type that can, as
+            autostart does it: a 1581 to a 1541-II for a .d64. The status bar shows it.
+            Autostart checked the type of drive 8 for the other drives too.
+            The fliplist window has an Autostart button.
 2026-12-27  Fixed: the place and size of the emulator window were only kept if a setting was
             changed as well, and never by x128. Now every emulator remembers them.
 2026-12-27  A window for the fliplist: "Fliplist..." in the disk window (Cmd-8), "Edit

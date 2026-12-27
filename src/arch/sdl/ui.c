@@ -225,7 +225,11 @@ void ui_handle_misc_sdl_event(SDL_Event e)
 #endif
                 switch (drop_mode) {
                     case AUTOSTART_DROP_MODE_ATTACH:
+#ifdef VICE_COCOA_UI
+                        res = cocoa_attach_disk(8, 0, e.drop.file);
+#else
                         res = file_system_attach_disk(8, 0, e.drop.file);
+#endif
                         break;
                     case AUTOSTART_DROP_MODE_LOAD:
                         res = autostart_autodetect(e.drop.file, NULL, 0, AUTOSTART_MODE_LOAD);

@@ -41,7 +41,13 @@
 #include "joy.h"
 #include "keyboard.h"
 #include "attach.h"
+#include "diskimage.h"
 #include "drive.h"
+#include "drive-check.h"
+#include "drivecpu.h"
+#include "driveimage.h"
+#include "drivetypes.h"
+#include "machine-drive.h"
 #include "fliplist.h"
 #include "joystick.h"
 #include "lib.h"
@@ -619,6 +625,77 @@ int cu_flip_add(int unit, int drive, const char *path)
     return fliplist_add_file((unsigned int)FLIPLIST_OF(unit, drive), path) ? 1 : 0;
 }
 
+int cocoa_drive_changed = 0;
+
+/* a drive for this kind of image, 0: none */
+static int drive_type_for(unsigned int image, unsigned int dnr)
+{
+    /* the drives of the PET and CBM-II come last, they are only there with an IEEE-488 bus */
+    static const int single[] = { DRIVE_TYPE_1541II, DRIVE_TYPE_1541, DRIVE_TYPE_4040, DRIVE_TYPE_2031, 0 };
+    static const int two_sided[] = { DRIVE_TYPE_1571, DRIVE_TYPE_1571CR, 0 };
+    int wanted = drive_image_type_to_drive_type(image);
+    const int *list = image == DISK_IMAGE_TYPE_D71 || image == DISK_IMAGE_TYPE_G71 ? two_sided : NULL;
+
+    if (image == DISK_IMAGE_TYPE_D64 || image == DISK_IMAGE_TYPE_G64 || image == DISK_IMAGE_TYPE_P64) {
+        list = single;
+    }
+    if (list == NULL) {
+        return wanted != DRIVE_TYPE_NONE && drive_check_type((unsigned int)wanted, dnr) ? wanted : 0;
+    }
+    while (*list != 0 && !drive_check_type((unsigned int)*list, dnr)) {
+        list++;
+    }
+    return *list;
+}
+
+int cocoa_attach_disk(unsigned int unit, unsigned int drive, const char *path)
+{
+    struct disk_image_s *image;
+    const drive_type_info_t *info;
+    const char *name;
+    char text[400];
+    int before = 0, type, emulated = 0;
+
+    cocoa_drive_changed = 0;
+    if (file_system_attach_disk(unit, drive, path) < 0) {
+        return -1;
+    }
+    image = file_system_get_image(unit, drive);
+    resources_get_int_sprintf("Drive%uType", &before, unit);
+    if (image == NULL || before == DRIVE_TYPE_NONE || drive_check_image_format(image->type, unit - 8) >= 0) {
+        return 0;
+    }
+    type = drive_type_for(image->type, unit - 8);
+    if (type == 0) {
+        snprintf(text, sizeof text, "Drive %u can't read this kind of disk image", unit);
+        co_sb_note(text);
+        cocoa_drive_changed = 1;
+        return 1;
+    }
+    /* like autostart does it */
+    if (resources_set_int_sprintf("Drive%uType", type, unit) < 0) {
+        return 0;
+    }
+    file_system_detach_disk(unit, drive);
+    if (file_system_attach_disk(unit, drive, path) < 0) {
+        return -1;
+    }
+    resources_get_int_sprintf("Drive%uTrueEmulation", &emulated, unit);
+    if (emulated) {
+        drive_cpu_trigger_reset(unit - 8);
+    }
+
+    for (info = machine_drive_get_type_info_list(); info->name != NULL && info->id != type; info++) {
+    }
+    name = strrchr(path, '/');
+    snprintf(text, sizeof text, "Drive %u is now a %s: %s", unit, info->name != NULL ? info->name : "different one",
+             name != NULL ? name + 1 : path);
+    co_sb_note(text);
+    co_state_changed();
+    cocoa_drive_changed = 1;
+    return 1;
+}
+
 static void set_list(unsigned int list, const char *text)
 {
     char *copy = lib_strdup(text), *line = copy, *end;
@@ -1023,9 +1100,9 @@ void cocoa_run_pending(void)
         char *path = pending_flip;
 
         pending_flip = NULL;
-        if (file_system_attach_disk((unsigned int)pending_flip_unit, (unsigned int)pending_flip_drive, path) < 0) {
+        if (cocoa_attach_disk((unsigned int)pending_flip_unit, (unsigned int)pending_flip_drive, path) < 0) {
             co_sb_note("The disk image could not be attached");
-        } else {
+        } else if (!cocoa_drive_changed) {
             char note[400];
             const char *name = strrchr(path, '/');
 

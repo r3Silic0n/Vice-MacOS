@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /** \file   fliplist.c
  * \brief   Fliplist handling
  *
@@ -52,6 +52,10 @@
 #define DBG(x) log_printf    x
 #else
 #define DBG(x)
+#endif
+
+#ifdef VICE_COCOA_UI
+int cocoa_attach_disk(unsigned int unit, unsigned int drive, const char *path);   /* arch/sdl/cocoa_glue.c */
 #endif
 
 struct fliplist_s {
@@ -309,7 +313,11 @@ bool fliplist_attach_head(unsigned int unit, int direction)
     } else {
         it = it != NULL ? it->prev : fliplist[unit - 8]->prev;
     }
+#ifdef VICE_COCOA_UI
+    return cocoa_attach_disk(LIST_UNIT(unit), LIST_DRIVE(unit), it->image) >= 0;
+#else
     return file_system_attach_disk(LIST_UNIT(unit), LIST_DRIVE(unit), it->image) >= 0;
+#endif
 }
 
 fliplist_t fliplist_init_iterate(unsigned int unit)

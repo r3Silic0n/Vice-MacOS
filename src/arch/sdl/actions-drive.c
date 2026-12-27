@@ -34,6 +34,7 @@
 #include "drive.h"
 #ifdef VICE_COCOA_UI
 #include "cocoa_bridge.h"
+#include "cocoa_glue.h"
 #endif
 #include "fliplist.h"
 #include "interrupt.h"
@@ -176,6 +177,11 @@ static void flip(int unit, int drive, int direction)
         co_flip_edit(unit, drive, direction == FLIP_NEXT ? CU_CMD_FLIP_NEXT : CU_CMD_FLIP_PREVIOUS);
 #endif
     } else if (fliplist_attach_head(list, direction)) {
+#ifdef VICE_COCOA_UI
+        if (cocoa_drive_changed) {
+            return;         /* it's shown already */
+        }
+#endif
         flip_note(unit, drive, "Drive %s: %s", file_system_get_disk_name((unsigned int)unit, (unsigned int)drive));
     } else {
         flip_note(unit, drive, "Drive %s: the disk image could not be attached", NULL);

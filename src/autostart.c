@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /** \file   autostart.
  * \brief   Automatic image loading and starting.
  *
@@ -2195,7 +2196,7 @@ int autostart_disk(int unit, int drive, const char *file_name, const char *progr
             if (diskimg == NULL) {
                 log_error(autostart_log, "Failed to get disk image for unit %d.", unit);
             } else {
-                int chk = drive_check_image_format(diskimg->type, 0);
+                int chk = drive_check_image_format(diskimg->type, (unsigned int)unit - DRIVE_UNIT_MIN);
                 /* change drive type only when image does not work in current drive */
                 if (chk < 0) {
                     log_message(autostart_log, "mounted image is type: %u, changing drive.", diskimg->type);

@@ -160,15 +160,17 @@ static NSArray *disksIn(NSArray *paths)
     NSButton *removeButton;
     NSButton *saveButton;
     NSButton *clearButton;
+    NSButton *startButton;
     NSButton *useButton;
     NSMutableArray *disks;      /* paths */
     NSArray *missing;           /* those that don't exist */
     NSString *current;          /* the disk in the drive, may be nil */
     BOOL hadList;
+    BOOL wantStart;
     int unit;
     int drive;
 }
-- (BOOL)runForUnit:(int)aUnit drive:(int)aDrive adding:(NSArray *)more attach:(NSString **)attach;
+- (BOOL)runForUnit:(int)aUnit drive:(int)aDrive adding:(NSArray *)more attach:(NSString **)attach start:(BOOL *)start;
 @end
 
 @implementation CUFlipPanel
@@ -270,10 +272,13 @@ static NSArray *disksIn(NSArray *paths)
         saveButton = [self button:@"Save\u2026" action:@selector(saveUsed:) frame:NSMakeRect(394, 50, 88, 30) to:view];
         clearButton = [self button:@"Clear" action:@selector(clearUsed:) frame:NSMakeRect(484, 50, 90, 30) to:view];
 
-        button = [self button:@"Cancel" action:@selector(cancelled:) frame:NSMakeRect(344, 10, 96, 30) to:view];
+        button = [self button:@"Cancel" action:@selector(cancelled:) frame:NSMakeRect(232, 10, 96, 30) to:view];
         [button setKeyEquivalent:@"\033"];
+        startButton = [self button:@"Autostart" action:@selector(startUsed:) frame:NSMakeRect(330, 10, 110, 30) to:view];
+        [startButton setToolTip:@"Use the list and run the first program of the disk"];
         useButton = [self button:@"Use Fliplist" action:@selector(useUsed:) frame:NSMakeRect(442, 10, 132, 30) to:view];
         [useButton setKeyEquivalent:@"\r"];
+        [useButton setToolTip:@"Use the list and put the disk into the drive"];
 
         [window setContentView:view];
         if (![window setFrameUsingName:@"VICEFliplist"]) {
@@ -306,6 +311,7 @@ static NSArray *disksIn(NSArray *paths)
     [removeButton setEnabled:[[table selectedRowIndexes] count] > 0];
     [saveButton setEnabled:any];
     [clearButton setEnabled:any];
+    [startButton setEnabled:any];
     [useButton setEnabled:any || hadList];
 }
 
@@ -568,6 +574,12 @@ static NSArray *disksIn(NSArray *paths)
     [window makeKeyAndOrderFront:nil];
 }
 
+- (void)startUsed:(id)sender
+{
+    wantStart = YES;
+    [NSApp stopModalWithCode:NSModalResponseOK];
+}
+
 - (void)useUsed:(id)sender
 {
     [NSApp stopModalWithCode:NSModalResponseOK];
@@ -585,7 +597,7 @@ static NSArray *disksIn(NSArray *paths)
 }
 
 /* attach: the disk for the drive now, nil: the one in it stays */
-- (BOOL)runForUnit:(int)aUnit drive:(int)aDrive adding:(NSArray *)more attach:(NSString **)attach
+- (BOOL)runForUnit:(int)aUnit drive:(int)aDrive adding:(NSArray *)more attach:(NSString **)attach start:(BOOL *)start
 {
     const char *image = cu_flip_image(aUnit, aDrive);
     int index = -1;
@@ -597,6 +609,8 @@ static NSArray *disksIn(NSArray *paths)
 
     free(text);
     *attach = nil;
+    *start = NO;
+    wantStart = NO;
     unit = aUnit;
     drive = aDrive;
     current = image != NULL && image[0] != 0 ? plain(CUString(image)) : nil;
@@ -639,7 +653,11 @@ static NSArray *disksIn(NSArray *paths)
                 first = path;
             }
         }
-        if (first != nil ? ![added containsObject:current] : ![disks containsObject:current]) {
+        /* the first of those just added, or of the list */
+        if (wantStart) {
+            *start = YES;
+            *attach = first != nil ? first : [disks objectAtIndex:0];
+        } else if (first != nil ? ![added containsObject:current] : ![disks containsObject:current]) {
             *attach = first != nil ? first : [disks count] > 0 ? [disks objectAtIndex:0] : nil;
         }
         co_sb_note([[NSString stringWithFormat:[disks count] == 1 ? @"%d disk in the fliplist" : @"%d disks in the fliplist",
@@ -653,14 +671,14 @@ static NSArray *disksIn(NSArray *paths)
 
 /* ------------------------------------------------------------------ */
 
-BOOL CUEditFliplist(int unit, int drive, NSArray *more, NSString **attach)
+BOOL CUEditFliplist(int unit, int drive, NSArray *more, NSString **attach, BOOL *start)
 {
     static CUFlipPanel *panel = nil;
 
     if (panel == nil) {
         panel = [[CUFlipPanel alloc] init];
     }
-    return [panel runForUnit:unit drive:drive adding:more attach:attach];
+    return [panel runForUnit:unit drive:drive adding:more attach:attach start:start];
 }
 
 @interface CUFlipOpener : NSObject
@@ -673,11 +691,14 @@ BOOL CUEditFliplist(int unit, int drive, NSArray *more, NSString **attach)
     int unit = [place intValue] & 0xff, drive = ([place intValue] >> 8) & 0xff;
     int then = [place intValue] >> 16;
     NSString *attach = nil;
+    BOOL start = NO;
 
-    if (!CUEditFliplist(unit, drive, nil, &attach)) {
+    if (!CUEditFliplist(unit, drive, nil, &attach, &start)) {
         return;
     }
-    if (then != 0) {
+    if (start) {
+        cu_autostart([attach fileSystemRepresentation], unit, drive, 0);
+    } else if (then != 0) {
         cu_command(then, unit, drive);
     } else if (attach != nil) {
         cu_flip_attach(unit, drive, [attach fileSystemRepresentation]);

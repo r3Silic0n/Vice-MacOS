@@ -250,6 +250,12 @@ static UI_MENU_CALLBACK(set_directory_callback)
  * When the hotkeys and joystick also use UI actions we can refactor this into
  * a public function without the `activated` check.
  */
+#ifdef VICE_COCOA_UI
+#define ATTACH_DISK cocoa_attach_disk       /* changes the type of the drive if it has to */
+#else
+#define ATTACH_DISK file_system_attach_disk
+#endif
+
 static UI_MENU_CALLBACK(attach_disk_callback)
 {
     if (activated)  {
@@ -288,7 +294,7 @@ static UI_MENU_CALLBACK(attach_disk_callback)
                                                    FILEREQ_MODE_CHOOSE_FILE);
 #endif
         if (name != NULL) {
-           if (file_system_attach_disk(unit, drive, name) < 0) {
+           if (ATTACH_DISK(unit, drive, name) < 0) {
                 ui_error("Cannot attach disk image.");
             }
             lib_free(name);
@@ -797,7 +803,7 @@ static UI_MENU_CALLBACK(create_disk_image_callback)
                 /* 0-3 = unit #8 - unit #11, 4 = SKIP */
                 if (result >= 0 && result <= 3) {
                     /* try to attach disk image */
-                    if (file_system_attach_disk(result + 8, 0 /* FIXME: drive */, name) < 0) {
+                    if (ATTACH_DISK(result + 8, 0 /* FIXME: drive */, name) < 0) {
                         ui_error("Cannot attach disk image.");
                     }
                 }
