@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /** \file   monitor_binary.c
  *  \brief  Monitor implementation - binary network access
  *
@@ -59,6 +60,11 @@
 #include "mon_register.h"
 
 #include "version.h"
+
+#ifdef HAVE_NETWORK
+#include <sys/types.h>
+#include <sys/socket.h>
+#endif
 
 #ifdef USE_SVN_REVISION
 # include "svnversion.h"
@@ -288,6 +294,28 @@ void monitor_check_binary(void)
     if (monitor_binary_data_available()) {
         monitor_startup_trap();
     }
+}
+
+/** \brief  Has a client sent the autostart command, that nobody has read yet?
+ *
+ * While the emulation is paused or a dialog is open the commands have to wait. A
+ * new program is a reason to go on.
+ */
+bool monitor_binary_autostart_waiting(void)
+{
+    unsigned char header[11];           /* STX, version, length, request, command */
+    ssize_t n;
+
+    if (listen_socket == NULL || !monitor_binary_data_available() || connected_socket == NULL) {
+        return false;
+    }
+    n = vice_network_receive(connected_socket, header, sizeof header, MSG_PEEK);
+    if (n <= 0) {
+        /* it has given up, the next one can connect */
+        monitor_binary_quit();
+        return false;
+    }
+    return n == sizeof header && header[0] == 0x02 && header[10] == e_MON_CMD_AUTOSTART;
 }
 
 #define ASC_STX 0x02
@@ -2234,6 +2262,11 @@ int monitor_binary_cmdline_options_init(void)
 
 void monitor_check_binary(void)
 {
+}
+
+bool monitor_binary_autostart_waiting(void)
+{
+    return false;
 }
 
 int monitor_binary_transmit(const unsigned char *buffer, size_t buffer_length)

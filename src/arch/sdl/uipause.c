@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * uipause.c - Pause routines.
  *
@@ -33,6 +33,7 @@
 #include "vice_sdl.h"
 
 #include "interrupt.h"
+#include "monitor/monitor_binary.h"
 #include "types.h"
 #include "ui.h"
 #include "uiapi.h"
@@ -54,6 +55,11 @@ bool ui_pause_loop_iteration(void)
         return is_paused;
     }
     uistatusbar_paused();
+    if (is_paused && monitor_binary_autostart_waiting()) {
+        /* another program, eg droiD64, wants to start something here */
+        ui_pause_disable();
+        return false;
+    }
 #endif
     ui_dispatch_events();
     SDL_Delay(10);

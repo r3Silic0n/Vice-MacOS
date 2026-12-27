@@ -149,6 +149,8 @@ int   co_joy_has_focus(void);
 int   cu_crt_filter(char *resource, size_t size);
 
 /* Called around everything that blocks the emulator's main loop. */
+int   cu_start_waiting(void);                    /* another program wants to start something */
+void  co_watch_modal(int on);                    /* a dialog gives way to it */
 void  cu_modal_begin(void);
 void  cu_modal_end(void);
 /* The user drags the border of a window: 1 started, 0 finished */

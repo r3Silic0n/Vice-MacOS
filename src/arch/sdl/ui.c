@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * ui.c - Common UI routines.
  *
@@ -212,6 +212,11 @@ void ui_handle_misc_sdl_event(SDL_Event e)
                 int drop_mode = 0;
                 int res = 0;
                 resources_get_int("AutostartDropMode", &drop_mode);
+#ifdef VICE_COCOA_UI
+                if (drop_mode != AUTOSTART_DROP_MODE_ATTACH) {
+                    ui_pause_disable();
+                }
+#endif
                 switch (drop_mode) {
                     case AUTOSTART_DROP_MODE_ATTACH:
                         res = file_system_attach_disk(8, 0, e.drop.file);

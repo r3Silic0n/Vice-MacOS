@@ -781,6 +781,47 @@ void CUOnMain(void (^block)(void))
     cu_yield_end();
 }
 
+/* While a dialog is open the emulation stands still, so another program that wants to
+ * start something in this emulator would get no answer. The dialog is cancelled then. */
+@interface CUModalWatch : NSObject
+@end
+
+@implementation CUModalWatch
+
++ (void)look:(NSTimer *)timer
+{
+    NSWindow *modal = [NSApp modalWindow];
+
+    if (modal == nil || !cu_start_waiting()) {
+        return;
+    }
+    if ([modal isKindOfClass:[NSSavePanel class]]) {
+        [(NSSavePanel *)modal cancel:nil];
+        return;
+    }
+    [NSApp stopModalWithCode:NSModalResponseAbort];
+    /* the loop only looks after an event */
+    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0
+                                       timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:NO];
+}
+
+@end
+
+void co_watch_modal(int on)
+{
+    static NSTimer *timer = nil;
+
+    @autoreleasepool {
+        [timer invalidate];
+        timer = nil;
+        if (on) {
+            timer = [NSTimer timerWithTimeInterval:0.25 target:[CUModalWatch class] selector:@selector(look:)
+                                          userInfo:nil repeats:YES];
+            [[NSRunLoop currentRunLoop] addTimer:timer forMode:NSModalPanelRunLoopMode];
+        }
+    }
+}
+
 void co_run_loop(void (*poll)(void))
 {
     NSTimeInterval polled = 0;

@@ -332,7 +332,7 @@ static CGFloat promptWidth(NSFont *font)
             if ([queue count] > 0) {
                 line = [queue objectAtIndex:0];
                 [queue removeObjectAtIndex:0];
-            } else if (cu_quit_pending()) {
+            } else if (cu_quit_pending() || cu_start_waiting()) {
                 /* leave the monitor, the emulator then handles the request */
                 line = @"x";
             }

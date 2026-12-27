@@ -46,6 +46,7 @@
 #include "lib.h"
 #include "machine.h"
 #include "mainlock.h"
+#include "monitor/monitor_binary.h"
 #include "menu_common.h"
 #include "resources.h"
 #include "screenshot.h"
@@ -1047,9 +1048,12 @@ void cu_modal_begin(void)
     if (mainlock_is_threaded()) {
         return;
     }
-    if (modal_nesting++ == 0 && !sdl_menu_state) {
-        vsync_suspend_speed_eval();
-        sound_suspend();
+    if (modal_nesting++ == 0) {
+        co_watch_modal(1);
+        if (!sdl_menu_state) {
+            vsync_suspend_speed_eval();
+            sound_suspend();
+        }
     }
 }
 
@@ -1059,6 +1063,7 @@ void cu_modal_end(void)
         return;
     }
     if (--modal_nesting == 0) {
+        co_watch_modal(0);
         cu_flush_keys();
         if (!sdl_menu_state && !vsync_get_warp_mode() && !ui_pause_active()) {
             sound_resume();
@@ -1074,6 +1079,11 @@ void cu_yield_begin(void)
 void cu_yield_end(void)
 {
     mainlock_yield_end();
+}
+
+int cu_start_waiting(void)
+{
+    return monitor_binary_autostart_waiting() ? 1 : 0;
 }
 
 int cu_quit_pending(void)

@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /** \file   monitor_binary.h
  *  \brief  Monitor implementation - binary network access
  *
@@ -29,9 +30,11 @@
 #ifndef VICE_MONITOR_BINARY_H
 #define VICE_MONITOR_BINARY_H
 
+#include <stdbool.h>
+
 #include "types.h"
 #include "uiapi.h"
-#include "mon_breakpoint.h"
+#include "monitor/mon_breakpoint.h"
 #include "vicesocket.h"
 
 int monitor_binary_resources_init(void);
@@ -43,6 +46,7 @@ void monitor_binary_event_opened(void);
 void monitor_binary_event_closed(void);
 
 void monitor_check_binary(void);
+bool monitor_binary_autostart_waiting(void);
 
 ssize_t monitor_binary_receive(unsigned char *buffer, size_t buffer_length);
 int monitor_binary_transmit(const unsigned char *buffer, size_t buffer_length);
