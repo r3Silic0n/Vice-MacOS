@@ -88,7 +88,7 @@ cp "$SRC"/README $D/VICE-README.txt; mkdir -p $D/source
 # the source; what differs from the first commit, the original 3.11, is the patch
 if first=$(git -C "$SRC" rev-list --max-parents=0 HEAD 2>/dev/null); then
  git -C "$SRC" archive --prefix=vice-3.11-macos-$VERSION/ HEAD | xz -9e > $D/source/vice-src.tar.xz
- git -C "$SRC" diff "$first" HEAD -- . ':!macos' ':!README.md' ':!TODO.md' ':!.gitignore' > $D/source/vice-3.11-aqua.patch
+ git -C "$SRC" diff "$first" HEAD -- . ':!macos' ':!README.md' ':!TODO.md' ':!.gitignore' ':!.github' > $D/source/vice-3.11-aqua.patch
 fi
 [ ! -f "$TC/libraries-src.tar.xz" ] || cp "$TC/libraries-src.tar.xz" $D/source/
 find pkg -exec touch -h {} +
