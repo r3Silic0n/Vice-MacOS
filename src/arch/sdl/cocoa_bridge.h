@@ -98,6 +98,12 @@ int   cu_command(int cmd, int unit, int drive);
 char *cu_flip_list(int unit, int drive, int *current);
 int   cu_flip_attach(int unit, int drive, const char *path);
 int   cu_flip_add(int unit, int drive, const char *path);
+/* text: as from cu_flip_list(); _read and _write don't change the lists. 0 on failure */
+void  cu_flip_set(int unit, int drive, const char *text);
+char *cu_flip_read(const char *file, int unit, int drive);
+int   cu_flip_write(const char *file, int unit, int drive, const char *text);
+const char *cu_flip_image(int unit, int drive);     /* the disk in the drive */
+int   cu_dual_drive(int unit);
 
 int   cu_true_drive(int unit);              /* unit 8-11: true drive emulation on? */
 int   cu_joy_swapped(void);
@@ -206,6 +212,7 @@ char *co_file_dialog(const char *title, int mode, int *image_index);
 enum { CO_MEDIA_TAPE = 0, CO_MEDIA_DISK, CO_MEDIA_CART, CO_MEDIA_RAW_CART };
 /* the read-only switch of the disk and tape panels: set before, read after the call */
 extern int cu_read_only;
+extern int cu_media_unit, cu_media_drive;     /* disks: for this drive */
 int   cu_double_click_starts(void);
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart);
 char *co_text_dialog(const char *title, const char *previous);
@@ -235,7 +242,8 @@ void  co_sb_tape_image(const char *image);
 void  co_sb_joyport(int port, int available, int state);    /* port: 0.. */
 enum { CO_REC_NONE = 0, CO_REC_SOUND, CO_REC_VIDEO, CO_REC_EVENTS };
 void  co_sb_recording(int kind);            /* called for each frame */
-void  co_flip_choose(int unit, int drive, int next);  /* disks for an empty fliplist */
+/* window for the fliplist; then: the command for afterwards, or 0 */
+void  co_flip_edit(int unit, int drive, int then);
 void  co_sb_note(const char *text);         /* shown for a few seconds */
 void  co_sb_message(const char *text);      /* CPU jam etc., NULL to clear */
 

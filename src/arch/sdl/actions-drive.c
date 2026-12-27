@@ -173,7 +173,7 @@ static void flip(int unit, int drive, int direction)
     if (fliplist_get_head(list) == NULL) {
 #ifdef VICE_COCOA_UI
         /* choose the disks now, then one of them is attached */
-        co_flip_choose(unit, drive, direction == FLIP_NEXT);
+        co_flip_edit(unit, drive, direction == FLIP_NEXT ? CU_CMD_FLIP_NEXT : CU_CMD_FLIP_PREVIOUS);
 #endif
     } else if (fliplist_attach_head(list, direction)) {
         flip_note(unit, drive, "Drive %s: %s", file_system_get_disk_name((unsigned int)unit, (unsigned int)drive));

@@ -47,6 +47,11 @@ NSMenu   *CUSidMenu(void);                      /* VSID: SID model and all other
 NSString *CUSidName(void);
 BOOL      CUAsk(NSString *question, NSString *info, NSString *button);
 BOOL      CUConfirmCommand(NSString *title);    /* asks if this menu entry throws something away */
+/* Window for the fliplist, with these disks added. NO: cancelled. attach: the disk to be
+ * put into the drive, nil if the one in it stays */
+BOOL      CUEditFliplist(int unit, int drive, NSArray *more, NSString **attach);
+NSArray  *CUDiskSeries(NSString *path);         /* all disks of the program */
+NSArray  *CUDiskTypes(void);                    /* extensions */
 NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
 BOOL      CUPauseShortcut(NSEvent *event);
 NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */

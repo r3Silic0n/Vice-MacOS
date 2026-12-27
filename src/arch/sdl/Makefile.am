@@ -1,4 +1,4 @@
-# Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25
+# Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27
 # Makefile.am for the SDL version of `libarch.a'.
 
 sdldatadir = $(VICE_DATADIR)/common
@@ -260,6 +260,7 @@ libarch_a_SOURCES += \
 	cocoa_hvsc.h \
 	cocoa_hvsc.m \
 	cocoa_joystick.c \
+	cocoa_fliplist.m \
 	cocoa_joywindow.m \
 	cocoa_mediapanel.m \
 	cocoa_monitor.m \

@@ -41,6 +41,7 @@
 #include "joy.h"
 #include "keyboard.h"
 #include "attach.h"
+#include "drive.h"
 #include "fliplist.h"
 #include "joystick.h"
 #include "lib.h"
@@ -616,6 +617,79 @@ int cu_flip_attach(int unit, int drive, const char *path)
 int cu_flip_add(int unit, int drive, const char *path)
 {
     return fliplist_add_file((unsigned int)FLIPLIST_OF(unit, drive), path) ? 1 : 0;
+}
+
+static void set_list(unsigned int list, const char *text)
+{
+    char *copy = lib_strdup(text), *line = copy, *end;
+
+    fliplist_clear_list(list);
+    while (line != NULL) {
+        end = strchr(line, '\n');
+        if (end != NULL) {
+            *end++ = 0;
+        }
+        if (line[0] != 0) {
+            fliplist_add_file(list, line);
+        }
+        line = end;
+    }
+    lib_free(copy);
+}
+
+void cu_flip_set(int unit, int drive, const char *text)
+{
+    set_list((unsigned int)FLIPLIST_OF(unit, drive), text);
+    co_state_changed();
+}
+
+/* The file may have lists for several drives. This drive's is taken, or else the first one. */
+char *cu_flip_read(const char *file, int unit, int drive)
+{
+    char *before[8], *result = NULL, *other = NULL;
+    int i, current;
+
+    for (i = 0; i < 8; i++) {
+        before[i] = cu_flip_list(8 + (i & 3), i >> 2, &current);
+    }
+    if (fliplist_load_list(FLIPLIST_ALL_UNITS, file, 0) == 0) {
+        result = cu_flip_list(unit, drive, &current);
+        for (i = 0; i < 8 && result != NULL && result[0] == 0; i++) {
+            other = cu_flip_list(8 + (i & 3), i >> 2, &current);
+            if (other != NULL) {
+                free(result);
+                result = other;
+            }
+        }
+    }
+    for (i = 0; i < 8; i++) {
+        set_list((unsigned int)FLIPLIST_OF(8 + (i & 3), i >> 2), before[i] != NULL ? before[i] : "");
+        free(before[i]);
+    }
+    return result;
+}
+
+int cu_flip_write(const char *file, int unit, int drive, const char *text)
+{
+    unsigned int list = (unsigned int)FLIPLIST_OF(unit, drive);
+    int current, result;
+    char *before = cu_flip_list(unit, drive, &current);
+
+    set_list(list, text);
+    result = fliplist_save_list(list, file);
+    set_list(list, before != NULL ? before : "");
+    free(before);
+    return result == 0;
+}
+
+const char *cu_flip_image(int unit, int drive)
+{
+    return file_system_get_disk_name((unsigned int)unit, (unsigned int)drive);
+}
+
+int cu_dual_drive(int unit)
+{
+    return drive_is_dualdrive_by_devnr((unsigned int)unit) ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1451,6 +1525,7 @@ int cocoa_message(const char *title, const char *message, int mode)
 }
 
 int cu_read_only = 0;
+int cu_media_unit = 8, cu_media_drive = 0;
 
 char *cocoa_media_dialog(const char *title, int kind, int *image_index, int *autostart)
 {

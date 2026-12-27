@@ -324,6 +324,8 @@ static void append(NSMutableAttributedString *all, NSString *text, NSFont *font,
     NSButton *readOnly;         /* nil: cartridges */
     NSButton *attachButton;
     NSButton *autostartButton;
+    NSButton *flipButton;       /* only disks */
+    NSString *flipAttach;       /* the disk of the fliplist for the drive */
     NSTextField *nameLabel;
     CUImageBrowser *browser;    /* nil: cartridges */
     CUCartInfo *cartridge;
@@ -496,6 +498,12 @@ static NSScrollView *scrollFor(NSView *view, NSRect rect)
         [attachButton setToolTip:@"Attach the image, or load the program selected in its contents"];
         [autostartButton setToolTip:@"Attach the image and run the selected program, or the first one"];
         isTape = [name isEqualToString:@"Tape"];
+        if ([name isEqualToString:@"Disk"]) {
+            flipButton = [self button:@"Fliplist\u2026" action:@selector(flipUsed:) x:574 width:110 to:view];
+            [flipButton setToolTip:@"Several disks of a program, to change them quickly. "
+                                    "With the selected images, or all disks that belong to the selected one"];
+            [files setAllowsMultipleSelection:YES];
+        }
         if (isTape) {
             [attachButton setToolTip:@"Attach the image and load the selected program, or the first one. "
                                       "With the Option key: only attach"];
@@ -625,6 +633,19 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
     return row >= 0 && row < (NSInteger)[entries count] ? [entries objectAtIndex:(NSUInteger)row] : nil;
 }
 
+/* all selected images, without folders */
+- (NSArray *)selectedFiles
+{
+    NSMutableArray *result = [NSMutableArray array];
+
+    for (CUFileEntry *entry in [entries objectsAtIndexes:[files selectedRowIndexes]]) {
+        if (![entry isDir]) {
+            [result addObject:entry];
+        }
+    }
+    return result;
+}
+
 - (void)selectPath:(NSString *)wanted
 {
     NSUInteger i;
@@ -668,6 +689,7 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
 {
     NSTimeInterval start = [NSDate timeIntervalSinceReferenceDate];
     CUFileEntry *old = [self selected], *now;
+    NSArray *chosen = [[self selectedFiles] valueForKey:@"path"];
     NSArray *before = entries, *found;
     NSPoint position;
     NSUInteger i;
@@ -704,8 +726,10 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
     [files deselectAll:nil];
     [files reloadData];
     for (i = 0; old != nil && i < [entries count]; i++) {
-        if ([[(CUFileEntry *)[entries objectAtIndex:i] path] isEqualToString:[old path]]) {
-            [files selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:NO];
+        NSString *one = [(CUFileEntry *)[entries objectAtIndex:i] path];
+
+        if ([one isEqualToString:[old path]] || ([chosen count] > 1 && [chosen containsObject:one])) {
+            [files selectRowIndexes:[NSIndexSet indexSetWithIndex:i] byExtendingSelection:[chosen count] > 1];
         }
     }
     updating = NO;
@@ -913,10 +937,11 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
 - (void)selectionChanged
 {
     CUFileEntry *entry = [self selected];
+    BOOL several = [[files selectedRowIndexes] count] > 1;
 
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(preview) object:nil];
-    [attachButton setEnabled:entry != nil];
-    [autostartButton setEnabled:entry != nil && ![entry isDir]];
+    [attachButton setEnabled:entry != nil && !several];
+    [autostartButton setEnabled:entry != nil && ![entry isDir] && !several];
     [nameLabel setStringValue:entry != nil ? [entry name] : @""];
     /* decoding a tape takes a moment, don't do it while running through the list */
     [self performSelector:@selector(preview) withObject:nil afterDelay:0.1
@@ -946,6 +971,22 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
         onlyAttach = isTape && !autostart && ([[NSApp currentEvent] modifierFlags] & NSEventModifierFlagOption) != 0;
         [NSApp stopModalWithCode:NSModalResponseOK];
     }
+}
+
+- (void)flipUsed:(id)sender
+{
+    NSArray *chosen = [[self selectedFiles] valueForKey:@"path"];
+    NSString *attach = nil;
+
+    if ([chosen count] == 1) {
+        chosen = CUDiskSeries([chosen objectAtIndex:0]);
+    }
+    if (!CUEditFliplist(cu_media_unit, cu_media_drive, [chosen count] > 0 ? chosen : nil, &attach)) {
+        [window makeKeyAndOrderFront:nil];
+        return;
+    }
+    flipAttach = attach;
+    [NSApp stopModalWithCode:NSModalResponseCancel];
 }
 
 - (void)attachUsed:(id)sender
@@ -995,6 +1036,7 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
     char *result = NULL;
 
     cu_modal_begin();
+    flipAttach = nil;
     [NSApp activateIgnoringOtherApps:YES];
     [window setTitle:title];
     [self updatePlaces];
@@ -1030,6 +1072,12 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
         *index = browser != nil && [[browser shownPath] isEqualToString:file] ? [browser selectedFile] : 0;
         *autostart = wantAutostart ? 1 : onlyAttach ? CO_MEDIA_ATTACH_ONLY : 0;
         result = strdup([file fileSystemRepresentation]);
+    } else if (flipAttach != nil) {
+        [defaults setObject:flipAttach forKey:lastKey];
+        cu_read_only = [readOnly state] == NSControlStateValueOn;
+        *index = 0;
+        *autostart = 0;
+        result = strdup([flipAttach fileSystemRepresentation]);
     }
     [window orderOut:nil];
     /* the image may be different the next time */
@@ -1053,8 +1101,7 @@ char *co_media_dialog(const char *title, int kind, int *image_index, int *autost
         if (kind == CO_MEDIA_DISK) {
             if (disks == nil) {
                 disks = [[CUMediaPanel alloc] initWithName:@"Disk"
-                    extensions:[NSArray arrayWithObjects:@"d64", @"d67", @"d71", @"d80", @"d81", @"d82",
-                                @"d1m", @"d2m", @"d4m", @"dhd", @"g64", @"g71", @"g41", @"p64", @"x64", nil]
+                    extensions:CUDiskTypes()
                    description:@"Disk images" cartridge:NO];
             }
             panel = disks;

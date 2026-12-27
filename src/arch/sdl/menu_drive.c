@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * menu_drive.c - Implementation of the common drive settings menu for the SDL UI.
  *
@@ -267,6 +267,8 @@ static UI_MENU_CALLBACK(attach_disk_callback)
 
         resources_get_int_sprintf("AttachDevice%dd%dReadonly", &read_only, unit, drive);
         cu_read_only = read_only;
+        cu_media_unit = unit;
+        cu_media_drive = drive;
         name = cocoa_media_dialog(title, CO_MEDIA_DISK, &index, &autostart);
         lib_free(title);
         if (name != NULL && cu_read_only != read_only) {
@@ -1219,7 +1221,27 @@ DRIVE_MENU(9)
 DRIVE_MENU(10)
 DRIVE_MENU(11)
 
+#ifdef VICE_COCOA_UI
+static UI_MENU_CALLBACK(fliplist_edit_callback)
+{
+    if (activated) {
+        co_flip_edit(UNIT_FROM_PTR(param), DRIVE_FROM_PTR(param), 0);
+    }
+    return NULL;
+}
+
+#define FLIPLIST_EDIT(u, d)                                 \
+    {   .string   = "Edit fliplist",                        \
+        .type     = MENU_ENTRY_DIALOG,                      \
+        .callback = fliplist_edit_callback,                 \
+        .data     = UNIT_DRIVE_TO_PTR(u, d)                 \
+    },
+#else
+#define FLIPLIST_EDIT(u, d)
+#endif
+
 #define FLIPLIST_ITEMS(u, d)                                \
+    FLIPLIST_EDIT(u, d)                                     \
     {   .action   = ACTION_FLIPLIST_NEXT_##u##_##d,         \
         .string   = "Attach next image in fliplist",        \
         .type     = MENU_ENTRY_OTHER                        \

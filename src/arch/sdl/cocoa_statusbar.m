@@ -804,6 +804,10 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
     if ([paths count] > 0) {
         [list addItem:[NSMenuItem separatorItem]];
     }
+    item = [[NSMenuItem alloc] initWithTitle:@"Edit Fliplist\u2026" action:@selector(flipEdit:) keyEquivalent:@""];
+    [item setTarget:self];
+    [item setTag:unit | (drive << 8)];
+    [list addItem:item];
     item = [[NSMenuItem alloc] initWithTitle:@"Add Disk Images\u2026" action:@selector(flipAdd:) keyEquivalent:@""];
     [item setTarget:self];
     [item setTag:unit | (drive << 8)];
@@ -834,6 +838,11 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
     }
 }
 
+- (void)flipEdit:(NSMenuItem *)sender
+{
+    co_flip_edit((int)[sender tag] & 0xff, (int)[sender tag] >> 8, 0);
+}
+
 - (void)flipAdd:(NSMenuItem *)sender
 {
     /* not while the menu is still being closed */
@@ -842,9 +851,7 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
 
 - (void)flipChoose:(NSNumber *)place
 {
-    int unit = [place intValue] & 0xff, drive = ([place intValue] >> 8) & 0xff;
-    int then = [place intValue] >> 16;      /* the command for afterwards, if any */
-    BOOL chosen = NO;
+    int unit = [place intValue] & 0xff, drive = [place intValue] >> 8;
     NSOpenPanel *panel = [NSOpenPanel openPanel];
 
     [panel setAllowsMultipleSelection:YES];
@@ -858,12 +865,8 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
             [paths addObject:[url path]];
         }
         [self flipAddPaths:paths unit:unit drive:drive];
-        chosen = [paths count] > 0;
     }
     cu_modal_end();
-    if (chosen && then != 0) {
-        cu_command(then, unit, drive);
-    }
 }
 
 - (void)flipAddPaths:(NSArray *)paths unit:(int)unit drive:(int)drive
@@ -1194,17 +1197,6 @@ void co_sb_recording(int kind)
         }
     }
     recordingSeen = now;
-}
-
-void co_flip_choose(int unit, int drive, int next)
-{
-    @autoreleasepool {
-        int then = next ? CU_CMD_FLIP_NEXT : CU_CMD_FLIP_PREVIOUS;
-
-        /* not while the menu is still being closed */
-        [[[CUStatusBar alloc] initWithFrame:NSZeroRect] performSelector:@selector(flipChoose:)
-                  withObject:[NSNumber numberWithInt:unit | (drive << 8) | (then << 16)] afterDelay:0];
-    }
 }
 
 void co_sb_note(const char *text)

@@ -38,8 +38,13 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
-2026-12-27  "Attach next / previous image in fliplist" with an empty list: a window opens to
-            choose the disks, and one of them is attached.
+2026-12-27  A window for the fliplist: "Fliplist..." in the disk window (Cmd-8), "Edit
+            fliplist..." in the Drive menu and in the menu of the drive in the status bar.
+            All disks that belong to the selected one ("Disk 1 of 3", "Side A", "game_1")
+            are put into the list, or those selected. The order is changed by dragging;
+            Load, Save and Clear for the list of this drive. It also opens if the next or
+            previous disk is wanted and the list is empty. In the disk window several
+            images can be selected.
 2026-12-27  Fixed: xplus4 could freeze when a program was dropped on it or started from the
             menus, because the sound emulation got a length of -1 cycles.
 2026-12-27  In a pause the space bar shows the next frame, as in the old Cocoa version: handy
