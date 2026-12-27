@@ -38,6 +38,7 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-26  RELEASE v3.11-261226, macOS build 261226.8
 2026-12-26  The complete source is part of the package. Every file of VICE that was changed
             says so. The programs work the same as in build 261226.7.
 2026-12-26  The About panel shows the number of the macOS build next to VICE's version. It's
