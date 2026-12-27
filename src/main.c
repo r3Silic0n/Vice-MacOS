@@ -78,6 +78,7 @@ void cocoa_ui_loop(void);
 
 #ifdef VICE_COCOA_UI
 void cocoa_load_places(void);   /* arch/sdl/video_sdl2.c */
+void cocoa_run_emulation(void (*loop)(void));   /* arch/sdl/cocoa_stack.c */
 #endif
 
 #ifdef USE_SVN_REVISION
@@ -595,6 +596,8 @@ int main_program(int argc, char **argv)
 
     if (machine_class == VICE_MACHINE_VSID && !console_mode) {
         mainlock_run(main_loop_forever, cocoa_ui_loop);
+    } else if (!console_mode) {
+        cocoa_run_emulation(main_loop_forever);
     } else {
         main_loop_forever();
     }

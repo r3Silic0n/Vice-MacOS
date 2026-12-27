@@ -92,6 +92,9 @@
 #ifdef VICE_COCOA_UI
 #include "cocoa_bridge.h"
 #include "cocoa_glue.h"
+#define POLL_EVENT cocoa_poll_event
+#else
+#define POLL_EVENT SDL_PollEvent
 #endif
 
 #ifndef SDL_DISABLE
@@ -305,8 +308,10 @@ void ui_dispatch_events(void)
         mainlock_yield();
         return;
     }
-    while (mainlock_is_threaded() ? SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0
-                                  : SDL_PollEvent(&e)) {
+    if (!mainlock_is_threaded()) {
+        cocoa_pump();
+    }
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
 #else
     while (SDL_PollEvent(&e)) {
 #endif
@@ -417,7 +422,7 @@ ui_menu_action_t ui_dispatch_events_for_menu_action(void)
     ui_menu_action_t retval = MENU_ACTION_NONE;
     int joynum;
 
-    while (SDL_PollEvent(&e)) {
+    while (POLL_EVENT(&e)) {
         switch (e.type) {
             case SDL_KEYDOWN:
                 ui_display_kbd_status(&e);

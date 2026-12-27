@@ -582,15 +582,30 @@ static int cocoa_bar_height(SDL_Window *window)
  * and no sound must be repeated meanwhile. */
 int cocoa_switching_fullscreen = 0;
 
+struct fullscreen_call_s {
+    SDL_Window *window;
+    Uint32 flags;
+};
+
+static void set_fullscreen_now(void *arg)
+{
+    struct fullscreen_call_s *call = arg;
+
+    SDL_SetWindowFullscreen(call->window, call->flags);
+}
+
 static void set_fullscreen(SDL_Window *window, Uint32 flags)
 {
+    struct fullscreen_call_s call;
     int change = ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != flags);
 
     if (change) {
         cocoa_switching_fullscreen = 1;
         cu_modal_begin();
     }
-    SDL_SetWindowFullscreen(window, flags);
+    call.window = window;
+    call.flags = flags;
+    cocoa_on_host(set_fullscreen_now, &call);
     if (change) {
         cu_modal_end();
         cocoa_switching_fullscreen = 0;
@@ -774,6 +789,9 @@ static int cocoa_resize_watch(void *userdata, SDL_Event *event)
     static int last_w = 0, last_h = 0;
     int i;
 
+    if (cocoa_is_split() && !ui_pause_active()) {
+        return 1;           /* the emulation goes on and draws in the new size by itself */
+    }
     if (!cocoa_live_resize || event->type != SDL_WINDOWEVENT
         || (event->window.event != SDL_WINDOWEVENT_SIZE_CHANGED
             && event->window.event != SDL_WINDOWEVENT_EXPOSED)) {

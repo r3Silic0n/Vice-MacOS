@@ -914,9 +914,11 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
             [self addListing:tapeImage unit:1 drive:0 to:menu];
         }
         if ([menu numberOfItems] > 0) {
-            cu_modal_begin();
+            cu_menu_begin();
+            CUOpenMenu = menu;
             [NSMenu popUpContextMenu:menu withEvent:event forView:self];
-            cu_modal_end();
+            CUOpenMenu = nil;
+            cu_menu_end();
             return;
         }
     }
@@ -1014,9 +1016,11 @@ static void drawLed(CGFloat x, NSColor *color, int pwm)
         [[menu itemAtIndex:1] setState:speedPaused ? NSControlStateValueOn : NSControlStateValueOff];
     }
     if ([menu numberOfItems] > 0) {
-        cu_modal_begin();
+        cu_menu_begin();
+        CUOpenMenu = menu;
         [NSMenu popUpContextMenu:menu withEvent:event forView:self];
-        cu_modal_end();
+        CUOpenMenu = nil;
+        cu_menu_end();
     }
 }
 

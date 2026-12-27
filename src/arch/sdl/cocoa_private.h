@@ -40,9 +40,12 @@ void      CURefreshJoystick(void);
 /* Runs it in the main thread. The emulation has its own in VSID, but windows only
  * work in the main thread. */
 void      CUOnMain(void (^block)(void));
-#define CU_MAIN(call)           if (![NSThread isMainThread]) { CUOnMain(^{ call; }); return; }
+#define CU_ELSEWHERE            (![NSThread isMainThread] || cocoa_on_emulation_stack())
+/* CU_MAIN_NOW: not for dialogs. The emulation needn't wait for the end of a menu. */
+#define CU_MAIN_NOW(call)       if (![NSThread isMainThread]) { CUOnMain(^{ call; }); return; }
+#define CU_MAIN(call)           if (CU_ELSEWHERE) { CUOnMain(^{ call; }); return; }
 #define CU_MAIN_RESULT(type, call) \
-    if (![NSThread isMainThread]) { __block type value; CUOnMain(^{ value = call; }); return value; }
+    if (CU_ELSEWHERE) { __block type value; CUOnMain(^{ value = call; }); return value; }
 NSMenu   *CUSidMenu(void);                      /* VSID: SID model and all other SID settings */
 NSString *CUSidName(void);
 BOOL      CUAsk(NSString *question, NSString *info, NSString *button);
@@ -52,6 +55,7 @@ BOOL      CUConfirmCommand(NSString *title);    /* asks if this menu entry throw
 BOOL      CUEditFliplist(int unit, int drive, NSArray *more, NSString **attach, BOOL *start);
 NSArray  *CUDiskSeries(NSString *path);         /* all disks of the program */
 NSArray  *CUDiskTypes(void);                    /* extensions */
+extern NSMenu *CUOpenMenu;                      /* of the status bar */
 NSMenu   *CUMenuOf(void *handle, NSString *title);  /* native menu for one of VICE's */
 BOOL      CUPauseShortcut(NSEvent *event);
 NSString *CUShortcutText(int keychar, int keymod);  /* nil: none */

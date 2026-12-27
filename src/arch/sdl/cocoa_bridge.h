@@ -158,6 +158,16 @@ int   cu_crt_filter(char *resource, size_t size);
 int   cu_start_waiting(void);                    /* another program wants to start something */
 void  co_watch_modal(int on);                    /* a dialog gives way to it */
 void  cu_modal_begin(void);
+int   cu_modal_active(void);
+/* instead of them for a menu: the emulation goes on, if it can (cocoa_stack.c) */
+void  cu_menu_begin(void);
+void  cu_menu_end(void);
+int   cocoa_is_split(void);
+int   cocoa_on_emulation_stack(void);
+void  cocoa_step(void);
+void  co_close_menus(void);
+void  cocoa_wait_for_host(void);
+void  cocoa_on_host(void (*function)(void *), void *arg);
 void  cu_modal_end(void);
 /* The user drags the border of a window: 1 started, 0 finished */
 void  cu_live_resize(int active);

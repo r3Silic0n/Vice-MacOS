@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  The emulation goes on, with sound, while a menu is open and while the size of the
+            window is changed. Dialogs still stop it.
 2026-12-27  Changing between fullscreen and the window: the picture isn't drawn for each step
             of the animation any more, and the sound doesn't repeat itself meanwhile.
 2026-12-27  A double click on the picture switches to fullscreen and back, as in the GTK3

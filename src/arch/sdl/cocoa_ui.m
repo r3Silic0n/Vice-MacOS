@@ -344,18 +344,24 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     return NO;
 }
 
-/* The emulation can't run while a menu is open: don't let the sound loop */
+/* If the emulation can't run while a menu is open, don't let the sound loop */
 - (void)trackingBegan:(NSNotification *)note
 {
     if ([note object] == [NSApp mainMenu] && trackingDepth++ == 0) {
-        cu_modal_begin();
+        cu_menu_begin();
     }
+}
+
+/* the timer below, only while a menu, a window border or a control is tracked */
+- (void)step:(NSTimer *)timer
+{
+    cocoa_step();
 }
 
 - (void)trackingEnded:(NSNotification *)note
 {
     if ([note object] == [NSApp mainMenu] && trackingDepth > 0 && --trackingDepth == 0) {
-        cu_modal_end();
+        cu_menu_end();
     }
 }
 
@@ -785,10 +791,24 @@ NSString *CUSidName(void)
 
 @end
 
+NSMenu *CUOpenMenu = nil;
+
+/* the emulation has something to ask */
+void co_close_menus(void)
+{
+    [[NSApp mainMenu] cancelTracking];
+    [CUOpenMenu cancelTracking];
+}
+
+static void runBlock(void *block)
+{
+    ((__bridge void (^)(void))block)();
+}
+
 void CUOnMain(void (^block)(void))
 {
     if ([NSThread isMainThread]) {
-        block();
+        cocoa_on_host(runBlock, (__bridge void *)block);
         return;
     }
     /* the main thread may be waiting for the emulation */
@@ -899,6 +919,9 @@ void co_ui_ready(void)
                    name:NSWindowDidEnterFullScreenNotification object:nil];
         [nc addObserver:controller selector:@selector(fullscreenEnded:)
                    name:NSWindowDidExitFullScreenNotification object:nil];
+        [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:0.001 target:controller selector:@selector(step:)
+                                                                userInfo:nil repeats:YES]
+                                  forMode:NSEventTrackingRunLoopMode];
         buildMenuBar();
         if (co_ready_hook != NULL) {
             co_ready_hook();
@@ -908,7 +931,7 @@ void co_ui_ready(void)
 
 void co_state_changed(void)
 {
-    CU_MAIN(co_state_changed())
+    CU_MAIN_NOW(co_state_changed())
     @autoreleasepool {
         CURefreshSettings();
         CURefreshLevels();

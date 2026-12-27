@@ -1094,6 +1094,7 @@ static BOOL sameEntries(NSArray *a, NSArray *b, BOOL onlyPaths)
 
 char *co_media_dialog(const char *title, int kind, int *image_index, int *autostart)
 {
+    CU_MAIN_RESULT(char *, co_media_dialog(title, kind, image_index, autostart))
     static CUMediaPanel *tapes = nil, *disks = nil, *carts = nil, *rawCarts = nil;
 
     @autoreleasepool {

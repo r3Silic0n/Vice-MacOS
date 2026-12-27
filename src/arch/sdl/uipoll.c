@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * uipoll.c - UI key/button polling.
  *
@@ -41,6 +41,9 @@
 #ifdef VICE_COCOA_UI
 #include "cocoa_bridge.h"
 #include "cocoa_glue.h"
+#define POLL_EVENT cocoa_poll_event
+#else
+#define POLL_EVENT SDL_PollEvent
 #endif
 
 
@@ -108,7 +111,7 @@ SDL_Event sdl_ui_poll_event(const char *what, const char *target, VICE_SDL_Joyst
 
     /* TODO check if key/event is suitable */
     while (polling) {
-        while (polling && SDL_PollEvent(&e)) {
+        while (polling && POLL_EVENT(&e)) {
             switch (e.type) {
                 case SDL_KEYDOWN:
                     if (allow_keyboard && (allow_modifier || is_not_modifier(e.key.keysym.sym))) {

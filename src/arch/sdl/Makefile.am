@@ -263,6 +263,7 @@ libarch_a_SOURCES += \
 	cocoa_fliplist.m \
 	cocoa_joywindow.m \
 	cocoa_mediapanel.m \
+	cocoa_stack.c \
 	cocoa_monitor.m \
 	cocoa_player.m \
 	cocoa_private.h \

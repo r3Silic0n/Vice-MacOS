@@ -1037,11 +1037,11 @@ void cu_live_resize(int active)
 {
     if (active != cocoa_live_resize) {
         cocoa_live_resize = active;
-        /* the emulation stands still meanwhile, only the picture is redrawn */
+        /* if the emulation stands still meanwhile, only the picture is redrawn */
         if (active) {
-            cu_modal_begin();
+            cu_menu_begin();
         } else {
-            cu_modal_end();
+            cu_menu_end();
         }
     }
 }
@@ -1219,6 +1219,27 @@ void cu_modal_end(void)
         if (!sdl_menu_state && !vsync_get_warp_mode() && !ui_pause_active()) {
             sound_resume();
         }
+    }
+}
+
+int cu_modal_active(void)
+{
+    return modal_nesting > 0;
+}
+
+void cu_menu_begin(void)
+{
+    if (!cocoa_is_split()) {
+        cu_modal_begin();
+    }
+}
+
+void cu_menu_end(void)
+{
+    if (!cocoa_is_split()) {
+        cu_modal_end();
+    } else {
+        cu_flush_keys();        /* the menu has got them, also when they were released */
     }
 }
 

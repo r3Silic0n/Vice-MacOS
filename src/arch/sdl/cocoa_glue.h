@@ -50,6 +50,11 @@ void  cocoa_refresh_bar(void);
 int   cocoa_attach_disk(unsigned int unit, unsigned int drive, const char *path);
 extern int cocoa_drive_changed;             /* by the last call */
 int   cocoa_place_number(int canvas_idx);
+
+/* cocoa_stack.c */
+void  cocoa_run_emulation(void (*loop)(void));
+void  cocoa_pump(void);
+int   cocoa_poll_event(SDL_Event *event);
 extern int cocoa_bar_overlay;
 void *cocoa_window(SDL_Window *window);     /* NSWindow */
 
