@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  In a pause the space bar shows the next frame, as in the old Cocoa version: handy
+            for screenshots. If it's held the frames go on.
 2026-12-27  Fixed: droiD64 started a second emulator if the running one was paused, had its
             monitor or a dialog open, or asked what to do after a crash. Now the dialog is
             cancelled or the pause ended, and the program starts in the running emulator.

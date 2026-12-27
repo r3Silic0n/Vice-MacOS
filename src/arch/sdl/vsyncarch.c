@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * vsyncarch.c - End-of-frame handling for SDL
  *
@@ -129,4 +130,10 @@ void vsyncarch_advance_frame(void)
 {
     ui_pause_disable();
     pause_pending = 1;
+}
+
+/* is the emulation only running until the end of the frame? */
+int vsyncarch_frame_pending(void)
+{
+    return pause_pending;
 }

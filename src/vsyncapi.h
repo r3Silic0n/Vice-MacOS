@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * vsyncapi.h - general vsync archdependant functions
  *
@@ -44,6 +45,7 @@ void vsyncarch_postsync(void);
 
 /* called to advance the emulation by one frame */
 void vsyncarch_advance_frame(void);
+int vsyncarch_frame_pending(void);
 
 int vsyncarch_vbl_sync_enabled(void);
 

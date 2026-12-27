@@ -56,6 +56,7 @@
 #include "uimenu.h"
 #include "util.h"
 #include "vkbd.h"
+#include "vsyncapi.h"
 #ifdef VICE_COCOA_UI
 #include "cocoa_glue.h"
 #endif
@@ -284,6 +285,27 @@ static int sdlkbd_get_modifier(SDLMod mod)
     return ret;
 }
 
+#ifdef VICE_COCOA_UI
+/* In a pause Space shows the next frame, as in the old Cocoa version. If it's held the
+ * frames go on slowly. The emulated machine gets neither the key nor its release. */
+static bool space_steps = false;
+
+static bool step_with_space(SDLKey key, SDLMod mod)
+{
+    if (SDL1x_to_SDL2x_Keys(key) != SDLK_SPACE || (mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT | KMOD_GUI))
+        || machine_class == VICE_MACHINE_VSID) {
+        return false;
+    }
+    if (ui_pause_active()) {
+        space_steps = true;
+        vsyncarch_advance_frame();
+        return true;
+    }
+    /* still held: the frame isn't finished, or the emulation goes on */
+    return space_steps || vsyncarch_frame_pending();
+}
+#endif
+
 void sdlkbd_press(SDLKey key, SDLMod mod)
 {
 #if 0
@@ -337,6 +359,9 @@ void sdlkbd_press(SDLKey key, SDLMod mod)
     }
 
 #ifdef VICE_COCOA_UI
+    if (step_with_space(key, mod)) {
+        return;
+    }
     /* Command combinations never belong to the emulated machine */
     if (mod & KMOD_GUI) {
         /* the usual shortcut of VICE; an action can only have one hotkey */
@@ -369,6 +394,10 @@ void sdlkbd_release(SDLKey key, SDLMod mod)
 #endif
 
 #ifdef VICE_COCOA_UI
+    if (space_steps && SDL1x_to_SDL2x_Keys(key) == SDLK_SPACE) {
+        space_steps = false;
+        return;
+    }
     key = sdlkbd_by_position(key, event_scancode);
 #endif
     keyboard_key_released((unsigned long)key, sdlkbd_get_modifier(mod));
