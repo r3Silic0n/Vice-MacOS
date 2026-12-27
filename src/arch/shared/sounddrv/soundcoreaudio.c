@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * soundcoreaudio.c - Implementation of the CoreAudio sound device.
  *
@@ -97,6 +98,64 @@ static unsigned int swords_in_fragment;
 /* total number of fragments */
 static unsigned int fragment_count;
 
+#ifdef VICE_COCOA_UI
+/* The buffer has room for more than what is normally used. It's filled while AppKit may
+ * keep the main thread busy (menus, resizing), and given back slowly, so the emulation
+ * only runs a bit slower for a moment and doesn't stop. */
+#define RESERVE_MS      160
+#define GIVE_BACK_MS    2500
+static unsigned int reserve_count = 0;      /* fragments */
+static unsigned int fragments_per_second = 0;
+static int playing = 0;
+static int reserve_wanted = 0;
+static int reserve_used = 0;
+static tick_t reserve_end;
+
+static unsigned int reserve_now(void)
+{
+    tick_t passed;
+
+    if (reserve_wanted) {
+        return reserve_count;
+    }
+    if (reserve_used) {
+        passed = tick_now() - reserve_end;
+        if (passed < tick_per_second() / 1000 * GIVE_BACK_MS) {
+            return (unsigned int)(reserve_count * (1.0 - (double)passed / (tick_per_second() / 1000 * GIVE_BACK_MS)));
+        }
+        reserve_used = 0;
+    }
+    return 0;
+}
+
+void sound_coreaudio_reserve(int on)
+{
+    if (!on && reserve_wanted) {
+        reserve_end = tick_now();
+        reserve_used = 1;
+    }
+    reserve_wanted = on;
+}
+
+/* ms of sound that still fit, -1: it isn't playing */
+int sound_coreaudio_room(void)
+{
+    int room;
+
+    if (!playing || fragments_per_second == 0) {
+        return -1;
+    }
+    room = (int)(fragment_count + reserve_now()) - fragments_in_queue;
+    return room > 0 ? (int)(room * 1000L / fragments_per_second) : 0;
+}
+
+#define RING_COUNT  (fragment_count + reserve_count)
+#define ROOM_COUNT  ((int)(fragment_count + reserve_now()))
+#else
+#define RING_COUNT  fragment_count
+#define ROOM_COUNT  fragment_count
+#endif
+
 /* number of interleaved channels (mono SID=1, stereo SID=2) */
 static int in_channels;
 
@@ -180,7 +239,7 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
             needed_frames -= frames_left_in_fragment;
             frames_left_in_fragment = frames_in_fragment;
 
-            read_position = (read_position + 1) % fragment_count;
+            read_position = (read_position + 1) % RING_COUNT;
             atomic_fetch_sub(&fragments_in_queue, 1);
         }
     }
@@ -664,7 +723,11 @@ static int coreaudio_init(const char *param, int *speed,
     in_frame_byte_size = sizeof(int16_t) * in_channels;
 
     /* allocate sound buffers */
-    ringbuffer = lib_calloc(fragment_count, bytes_in_fragment);
+#ifdef VICE_COCOA_UI
+    fragments_per_second = (unsigned int)*speed / frames_in_fragment;
+    reserve_count = fragments_per_second * RESERVE_MS / 1000 + 1;
+#endif
+    ringbuffer = lib_calloc(RING_COUNT, bytes_in_fragment);
 
     /* define desired input format */
     in.mChannelsPerFrame = *channels;
@@ -697,7 +760,7 @@ static int coreaudio_write(int16_t *pbuf, size_t nr)
 
     for (i = 0; i < count; i++)
     {
-        if (fragments_in_queue == fragment_count) {
+        if (fragments_in_queue == RING_COUNT) {
             log_warning(LOG_DEFAULT, "sound (coreaudio): buffer overrun");
             return 0;
         }
@@ -706,7 +769,7 @@ static int coreaudio_write(int16_t *pbuf, size_t nr)
                pbuf + (i * swords_in_fragment),
                bytes_in_fragment);
 
-        write_position = (write_position + 1) % fragment_count;
+        write_position = (write_position + 1) % RING_COUNT;
 
         atomic_fetch_add(&fragments_in_queue, 1);
     }
@@ -718,11 +781,20 @@ static int coreaudio_write(int16_t *pbuf, size_t nr)
 
 static int coreaudio_bufferspace(void)
 {
+#ifdef VICE_COCOA_UI
+    int room = ROOM_COUNT - fragments_in_queue;
+
+    return room > 0 ? room * (int)frames_in_fragment : 0;
+#else
     return (fragment_count - fragments_in_queue) * frames_in_fragment;
+#endif
 }
 
 static void coreaudio_close(void)
 {
+#ifdef VICE_COCOA_UI
+    playing = 0;
+#endif
     audio_close();
 
     lib_free((void *)ringbuffer);
@@ -745,6 +817,9 @@ static void coreaudio_close(void)
 
 static int coreaudio_suspend(void)
 {
+#ifdef VICE_COCOA_UI
+    playing = 0;
+#endif
     int result = audio_stop();
     if (result < 0) {
         log_error(LOG_DEFAULT, "sound (coreaudio_init): could not stop audio");
@@ -766,6 +841,9 @@ static int coreaudio_resume(void)
     if (result < 0) {
         log_error(LOG_DEFAULT, "sound (coreaudio_init): could not start audio");
     }
+#ifdef VICE_COCOA_UI
+    playing = result >= 0;
+#endif
     return result;
 }
 

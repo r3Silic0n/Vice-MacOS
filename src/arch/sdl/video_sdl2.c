@@ -784,18 +784,42 @@ static void cocoa_calc_rect(video_canvas_t *canvas, SDL_Rect *dst)
  * last frame again in the new size, so that the picture follows the mouse. */
 static int sdl_canvas_is_visible(struct video_canvas_s *canvas);
 
+/* Waiting for the display would take the time from the menu or the window. */
+void cocoa_wait_for_display(int on)
+{
+    static int waited[MAX_CANVAS_NUM];
+    int i;
+
+    for (i = 0; i < sdl_num_screens; i++) {
+        video_container_t *container = sdl_canvaslist[i]->container;
+        SDL_RendererInfo info;
+
+        if (container == NULL || container->renderer == NULL
+            || (i > 0 && container == sdl_canvaslist[0]->container)) {
+            continue;
+        }
+        if (!on) {
+            waited[i] = SDL_GetRendererInfo(container->renderer, &info) == 0
+                        && (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+        }
+        if (waited[i]) {
+            SDL_RenderSetVSync(container->renderer, on);
+        }
+    }
+}
+
 static int cocoa_resize_watch(void *userdata, SDL_Event *event)
 {
     static int last_w = 0, last_h = 0;
     int i;
 
-    if (cocoa_is_split() && !ui_pause_active()) {
-        return 1;           /* the emulation goes on and draws in the new size by itself */
-    }
     if (!cocoa_live_resize || event->type != SDL_WINDOWEVENT
         || (event->window.event != SDL_WINDOWEVENT_SIZE_CHANGED
             && event->window.event != SDL_WINDOWEVENT_EXPOSED)) {
         return 1;
+    }
+    if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED && cocoa_step()) {
+        return 1;           /* that was a new picture in the new size */
     }
 
     for (i = 0; i < sdl_num_screens; i++) {

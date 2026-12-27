@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * vsync.c - End-of-frame handling
  *
@@ -649,6 +649,18 @@ void vsync_do_end_of_line(void)
     }
 }
 
+#ifdef VICE_COCOA_UI
+/* is it time for the next frame, by the clock? */
+bool vsync_frame_due(void)
+{
+    tick_t left = sync_target_tick - tick_now();
+
+    return sync_reset || left > tick_per_second();
+}
+
+bool vsync_skip_all = false;
+#endif
+
 bool vsync_should_skip_frame(struct video_canvas_s *canvas)
 {
     tick_t now = tick_now();
@@ -664,6 +676,9 @@ bool vsync_should_skip_frame(struct video_canvas_s *canvas)
     }
 
 #ifdef VICE_COCOA_UI
+    if (vsync_skip_all) {
+        return true;
+    }
     /* the player has no use for the picture */
     if (machine_class == VICE_MACHINE_VSID) {
         return true;

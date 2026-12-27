@@ -1227,10 +1227,62 @@ int cu_modal_active(void)
     return modal_nesting > 0;
 }
 
+#ifdef USE_COREAUDIO
+void sound_coreaudio_reserve(int on);           /* arch/shared/sounddrv/soundcoreaudio.c */
+int  sound_coreaudio_room(void);
+#else
+#define sound_coreaudio_reserve(on)
+#define sound_coreaudio_room()  -1
+#endif
+
+#define FRAME_MS    25                          /* a bit more than one needs */
+
+static int menus_open = 0;
+
+/* time for the emulation to do a frame, without having to wait in it? */
+int cu_frame_due(void)
+{
+    static Uint32 last = 0;
+    int room;
+
+    if (ui_pause_active()) {
+        /* nothing to do, but another program may want to start something */
+        if (SDL_GetTicks() - last < 100) {
+            return 0;
+        }
+        last = SDL_GetTicks();
+        return 1;
+    }
+    if (vsync_get_warp_mode()) {
+        return 1;
+    }
+    room = sound_coreaudio_room();
+    return room >= 0 ? room >= FRAME_MS : vsync_frame_due();
+}
+
+/* The emulation goes on meanwhile. AppKit needs more time than the sound has in store when
+ * it opens a menu or changes the size of a window, so the emulation runs ahead first. */
+static void run_ahead(void)
+{
+    Uint32 start = SDL_GetTicks();
+
+    sound_coreaudio_reserve(1);
+    cocoa_wait_for_display(0);
+    if (sound_coreaudio_room() < 0 || ui_pause_active() || vsync_get_warp_mode()) {
+        return;
+    }
+    vsync_skip_all = true;
+    while (SDL_GetTicks() - start < 80 && cocoa_step()) {
+    }
+    vsync_skip_all = false;
+}
+
 void cu_menu_begin(void)
 {
     if (!cocoa_is_split()) {
         cu_modal_begin();
+    } else if (menus_open++ == 0) {
+        run_ahead();
     }
 }
 
@@ -1239,6 +1291,10 @@ void cu_menu_end(void)
     if (!cocoa_is_split()) {
         cu_modal_end();
     } else {
+        if (menus_open > 0 && --menus_open == 0) {
+            sound_coreaudio_reserve(0);
+            cocoa_wait_for_display(1);
+        }
         cu_flush_keys();        /* the menu has got them, also when they were released */
     }
 }

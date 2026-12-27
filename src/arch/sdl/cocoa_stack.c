@@ -213,19 +213,22 @@ void cocoa_pump(void)
 #endif
 }
 
-/* called by the timer while AppKit tracks the mouse */
-void cocoa_step(void)
+/* Called by the timer while AppKit tracks the mouse. Only if it's time for a frame: the
+ * emulation would sleep otherwise, and AppKit with it. */
+int cocoa_step(void)
 {
 #ifdef STACK_SWITCH
-    if (active && !in_emulation && pumping && can_step && !waiting && !cu_modal_active()) {
+    if (active && !in_emulation && pumping && can_step && !waiting && !cu_modal_active() && cu_frame_due()) {
         stepping = 1;
         to_emulation();
         stepping = 0;
         if (waiting) {
             co_close_menus();
         }
+        return 1;
     }
 #endif
+    return 0;
 }
 
 /* The emulation needs the user, or something that can't be done while a menu is open. */

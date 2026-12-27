@@ -164,7 +164,8 @@ void  cu_menu_begin(void);
 void  cu_menu_end(void);
 int   cocoa_is_split(void);
 int   cocoa_on_emulation_stack(void);
-void  cocoa_step(void);
+int   cocoa_step(void);                       /* 1: the emulation did a frame */
+int   cu_frame_due(void);
 void  co_close_menus(void);
 void  cocoa_wait_for_host(void);
 void  cocoa_on_host(void (*function)(void *), void *arg);

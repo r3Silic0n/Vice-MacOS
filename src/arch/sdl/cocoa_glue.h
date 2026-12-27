@@ -45,6 +45,7 @@ int   cocoa_joy_window_open(void);
 void  cocoa_joy_save_maps(void);
 int   cocoa_resources_init(void);
 void  cocoa_refresh_bar(void);
+void  cocoa_wait_for_display(int on);
 /* Attaches the image. A drive that can't read it is changed to one that can, and this is
  * shown in the status bar; the result is 1 then, else 0, or -1 if it failed. */
 int   cocoa_attach_disk(unsigned int unit, unsigned int drive, const char *path);
