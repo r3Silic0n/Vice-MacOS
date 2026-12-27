@@ -235,6 +235,7 @@ void  co_sb_tape_image(const char *image);
 void  co_sb_joyport(int port, int available, int state);    /* port: 0.. */
 enum { CO_REC_NONE = 0, CO_REC_SOUND, CO_REC_VIDEO, CO_REC_EVENTS };
 void  co_sb_recording(int kind);            /* called for each frame */
+void  co_flip_choose(int unit, int drive, int next);  /* disks for an empty fliplist */
 void  co_sb_note(const char *text);         /* shown for a few seconds */
 void  co_sb_message(const char *text);      /* CPU jam etc., NULL to clear */
 

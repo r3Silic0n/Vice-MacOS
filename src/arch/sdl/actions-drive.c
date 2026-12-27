@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /** \file   actions-drive.c
  * \brief   UI action implementations for drive-related dialogs and settings (SDL)
  *
@@ -171,7 +171,10 @@ static void flip(int unit, int drive, int direction)
     unsigned int list = (unsigned int)FLIPLIST_OF(unit, drive);
 
     if (fliplist_get_head(list) == NULL) {
-        flip_note(unit, drive, "The fliplist of drive %s is empty", NULL);
+#ifdef VICE_COCOA_UI
+        /* choose the disks now, then one of them is attached */
+        co_flip_choose(unit, drive, direction == FLIP_NEXT);
+#endif
     } else if (fliplist_attach_head(list, direction)) {
         flip_note(unit, drive, "Drive %s: %s", file_system_get_disk_name((unsigned int)unit, (unsigned int)drive));
     } else {

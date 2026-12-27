@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  "Attach next / previous image in fliplist" with an empty list: a window opens to
+            choose the disks, and one of them is attached.
 2026-12-27  Fixed: xplus4 could freeze when a program was dropped on it or started from the
             menus, because the sound emulation got a length of -1 cycles.
 2026-12-27  In a pause the space bar shows the next frame, as in the old Cocoa version: handy
