@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * sound.c - General code for the sound interface.
  *
@@ -1409,6 +1409,15 @@ static int sound_run_sound(void)
 
     /* if "disable sound emulation on warp" is enabled, exit */
     if ((sound_emulation_enabled_on_warp == 0) && warp_mode_enabled) {
+        snddata.lastclk = maincpu_clk;
+        return 0;
+    }
+
+    /* The video chips turn the clock back by a cycle or two while they handle a write
+     * (see ted_handle_pending_alarms()). If the sound was already flushed in this cycle,
+     * eg when a file is dropped and the machine reset for it, the difference would be -1,
+     * and with 64 bits the SID emulation would never come to an end. */
+    if (maincpu_clk < snddata.lastclk) {
         snddata.lastclk = maincpu_clk;
         return 0;
     }

@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  Fixed: xplus4 could freeze when a program was dropped on it or started from the
+            menus, because the sound emulation got a length of -1 cycles.
 2026-12-27  In a pause the space bar shows the next frame, as in the old Cocoa version: handy
             for screenshots. If it's held the frames go on.
 2026-12-27  Fixed: droiD64 started a second emulator if the running one was paused, had its
