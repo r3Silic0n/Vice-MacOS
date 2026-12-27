@@ -145,5 +145,5 @@ in December 2026. The complete source is in the folder "source":
                           in its folder "macos"
   libraries-src.tar.xz    the libraries that are built in, unchanged
   vice-3.11-aqua.patch    all changes to VICE 3.11
-It is also at https://github.com/r3tr0hun/Vice-MacOS. To build it on a Mac:
+It is also at https://github.com/r3Silic0n/Vice-MacOS. To build it on a Mac:
   ./autogen.sh && ./configure --enable-sdl2ui --enable-cocoaui && make
