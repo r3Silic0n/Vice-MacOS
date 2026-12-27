@@ -20,6 +20,8 @@
 
 #import "cocoa_private.h"
 
+#include <unistd.h>
+
 /* ------------------------------------------------------------------ */
 /* helpers */
 
@@ -419,6 +421,33 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     }
     if (!cu_command(CU_CMD_SCREENSHOT, 0, 0)) {
         NSBeep();
+    }
+}
+
+/* The Finder and the Dock bring a program to the front that they start. Nobody does it if it's
+ * started in the Terminal, and SDL leaves it to them since macOS 14. */
+- (void)comeToFront
+{
+    BOOL visible = NO;
+
+    for (NSWindow *one in [NSApp windows]) {
+        visible = visible || ([one isVisible] && ![one isMiniaturized]);
+    }
+    if (visible && ![NSApp isActive]) {
+        [NSApp activateIgnoringOtherApps:YES];
+        [self performSelector:@selector(comeToFrontAgain) withObject:nil afterDelay:0.5];
+    }
+}
+
+/* macOS may refuse it if another program is in use, but not if it's asked to open this one.
+ * Only if there's no doubt which process is meant. */
+- (void)comeToFrontAgain
+{
+    NSString *identifier = [[NSBundle mainBundle] bundleIdentifier];
+
+    if (![NSApp isActive] && identifier != nil
+        && [[NSRunningApplication runningApplicationsWithBundleIdentifier:identifier] count] == 1) {
+        [[NSWorkspace sharedWorkspace] openURL:[[NSBundle mainBundle] bundleURL]];
     }
 }
 
@@ -930,6 +959,9 @@ void co_ui_ready(void)
                                   forMode:NSEventTrackingRunLoopMode];
         buildMenuBar();
         CUStartUpdateCheck();
+        if (getppid() != 1) {
+            [controller performSelector:@selector(comeToFront) withObject:nil afterDelay:0.3];
+        }
         if (co_ready_hook != NULL) {
             co_ready_hook();
         }

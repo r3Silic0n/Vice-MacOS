@@ -38,6 +38,7 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  Fixed: started in the Terminal, the emulator stayed behind the other windows.
 2026-12-27  Looks for a new version on GitHub, once a day at most, and shows what's new in it.
             Also with "Check for Updates..." in the VICE menu. Nothing is installed by itself;
             Settings > General switches it off for all emulators.
