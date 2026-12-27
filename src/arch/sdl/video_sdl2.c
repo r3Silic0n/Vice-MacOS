@@ -784,6 +784,39 @@ static void cocoa_calc_rect(video_canvas_t *canvas, SDL_Rect *dst)
  * last frame again in the new size, so that the picture follows the mouse. */
 static int sdl_canvas_is_visible(struct video_canvas_s *canvas);
 
+/* While AppKit is busy with a menu or the size of the window, the pictures may take no more
+ * than half of the time, whatever they have to wait for. */
+static Uint64 picture_start, picture_next = 0;
+
+int cocoa_skip_picture(void)
+{
+    if (cu_menus_open() && SDL_GetPerformanceCounter() < picture_next) {
+        cocoa_busy.skipped++;
+        return 1;
+    }
+    return 0;
+}
+
+void cocoa_picture_begin(void)
+{
+    picture_start = SDL_GetPerformanceCounter();
+}
+
+void cocoa_picture_end(void)
+{
+    Uint64 now = SDL_GetPerformanceCounter(), took = now - picture_start;
+    Uint64 per_ms = SDL_GetPerformanceFrequency() / 1000;
+
+    picture_next = now + took;
+    if (picture_next < picture_start + 14 * per_ms) {
+        picture_next = picture_start + 14 * per_ms;
+    }
+    cocoa_busy.pictures++;
+    if ((int)(took / per_ms) > cocoa_busy.longest_picture) {
+        cocoa_busy.longest_picture = (int)(took / per_ms);
+    }
+}
+
 /* Waiting for the display would take the time from the menu or the window. */
 void cocoa_wait_for_display(int on)
 {
@@ -818,8 +851,15 @@ static int cocoa_resize_watch(void *userdata, SDL_Event *event)
             && event->window.event != SDL_WINDOWEVENT_EXPOSED)) {
         return 1;
     }
-    if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED && cocoa_step()) {
-        return 1;           /* that was a new picture in the new size */
+    if (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+        cocoa_busy.sizes++;
+    }
+    if (cocoa_is_split() && !ui_pause_active()) {
+        /* The emulation draws in the new size, if it's time for a frame. AppKit stretches the
+         * last picture until then. One more for every size would be more than the display
+         * takes, and each of them would have to wait for it. */
+        cocoa_step();
+        return 1;
     }
 
     for (i = 0; i < sdl_num_screens; i++) {
@@ -1233,6 +1273,9 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
     SDL_UpdateTexture(canvas->texture, NULL, canvas->screen->pixels, canvas->screen->pitch);
 
     /* Render. */
+#ifdef VICE_COCOA_UI
+    cocoa_picture_begin();
+#endif
     SDL_RenderClear(canvas->container->renderer);
 #ifdef VICE_COCOA_UI
     cocoa_calc_rect(canvas, &dst);
@@ -1292,6 +1335,9 @@ void video_canvas_refresh(struct video_canvas_s *canvas,
     }
 
     SDL_RenderPresent(canvas->container->renderer);
+#ifdef VICE_COCOA_UI
+    cocoa_picture_end();
+#endif
 
     /* Swap the textures references so we can easily re-render this frame under the next frame. */
     texture_swap = canvas->previous_frame_texture;

@@ -149,6 +149,20 @@ int sound_coreaudio_room(void)
     return room > 0 ? (int)(room * 1000L / fragments_per_second) : 0;
 }
 
+/* how often there was no sound left to play */
+static atomic_int gaps;
+
+int sound_coreaudio_gaps(void)
+{
+    return atomic_load(&gaps);
+}
+
+/* ms of sound in store */
+int sound_coreaudio_store(void)
+{
+    return fragments_per_second > 0 ? (int)(fragments_in_queue * 1000L / fragments_per_second) : 0;
+}
+
 #define RING_COUNT  (fragment_count + reserve_count)
 #define ROOM_COUNT  ((int)(fragment_count + reserve_now()))
 #else
@@ -207,6 +221,9 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
     /* If we don't have enough audio queued, lead with silence */
     if (needed_bytes > queued_bytes) {
         memset(dest, 0, needed_bytes - queued_bytes);
+#ifdef VICE_COCOA_UI
+        atomic_fetch_add(&gaps, 1);
+#endif
         dest = (int16_t *)(copybuffer + needed_bytes - queued_bytes);
 
         needed_frames   -= needed_frames - queued_frames;

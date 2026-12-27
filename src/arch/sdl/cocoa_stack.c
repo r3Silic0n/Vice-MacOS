@@ -219,9 +219,21 @@ int cocoa_step(void)
 {
 #ifdef STACK_SWITCH
     if (active && !in_emulation && pumping && can_step && !waiting && !cu_modal_active() && cu_frame_due()) {
+        unsigned int begin = SDL_GetTicks();
+        int time;
+
+        if (cocoa_busy.last != 0 && (int)(begin - cocoa_busy.last) > cocoa_busy.longest_pause) {
+            cocoa_busy.longest_pause = (int)(begin - cocoa_busy.last);
+        }
         stepping = 1;
         to_emulation();
         stepping = 0;
+        cocoa_busy.last = SDL_GetTicks();
+        time = (int)(cocoa_busy.last - begin);
+        cocoa_busy.steps++;
+        if (time > cocoa_busy.longest_step) {
+            cocoa_busy.longest_step = time;
+        }
         if (waiting) {
             co_close_menus();
         }

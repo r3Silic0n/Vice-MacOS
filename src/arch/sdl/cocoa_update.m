@@ -119,6 +119,7 @@ static NSString *plainText(id body)
 {
     NSWindow *window;
     NSString *found;            /* tag of the new version */
+    NSString *title;
     NSString *details;
     NSString *notes;
     BOOL asked;                 /* from the menu: tell the result in any case */
@@ -179,16 +180,15 @@ static NSString *plainText(id body)
     asked = NO;
     if (![tag isKindOfClass:[NSString class]]) {
         if (byUser) {
-            co_message("VICE", [[@"The latest version could not be found out.\n\n" stringByAppendingString:
-                       data != nil ? @"The answer of the server was not understood." : error] UTF8String], CO_MSG_OK);
+            [self tell:@"The latest version could not be found out"
+                  more:data != nil ? @"The answer of the server was not understood." : error];
         }
         return;
     }
     published = dateFrom([release objectForKey:@"published_at"]);
     if (!isNewer(tag, published, build, made)) {
         if (byUser) {
-            co_message("VICE", [[NSString stringWithFormat:@"There is no newer version.\n\nThis is build %@.", build] UTF8String],
-                       CO_MSG_OK);
+            [self tell:@"You have the newest version" more:[NSString stringWithFormat:@"This is build %@.", build]];
         }
         return;
     }
@@ -200,7 +200,18 @@ static NSString *plainText(id body)
                [NSDateFormatter localizedStringFromDate:published dateStyle:NSDateFormatterLongStyle
                                               timeStyle:NSDateFormatterNoStyle], build];
     notes = plainText([release objectForKey:@"body"]);
+    title = @"A new version of VICE for macOS is available";
     [self showWhenPossible];
+}
+
+/* only this, in a window that doesn't stop the emulation */
+- (void)tell:(NSString *)what more:(NSString *)more
+{
+    found = nil;
+    title = what;
+    details = more;
+    notes = @"";
+    [self show];
 }
 
 /* not over a game in fullscreen, nor while another dialog is open */
@@ -249,7 +260,7 @@ static NSString *plainText(id body)
 
     [icon setImage:[NSApp applicationIconImage]];
     [view addSubview:icon];
-    label = CULabel(@"A new version of VICE for macOS is available", [NSFont boldSystemFontOfSize:14]);
+    label = CULabel(title, [NSFont boldSystemFontOfSize:14]);
     [label setFrame:NSMakeRect(100, NSHeight(rect) - 44, 420, 20)];
     [view addSubview:label];
     label = CULabel(details, [NSFont systemFontOfSize:12]);
@@ -280,9 +291,13 @@ static NSString *plainText(id body)
     [automatic setAction:@selector(automaticUsed:)];
     [view addSubview:automatic];
 
-    [self button:@"Skip This Version" action:@selector(skipUsed:) x:94 width:150 to:view];
-    [self button:@"Later" action:@selector(laterUsed:) x:306 width:96 to:view];
-    [[self button:@"Download\u2026" action:@selector(downloadUsed:) x:404 width:122 to:view] setKeyEquivalent:@"\r"];
+    if (found != nil) {
+        [self button:@"Skip This Version" action:@selector(skipUsed:) x:94 width:150 to:view];
+        [self button:@"Later" action:@selector(laterUsed:) x:306 width:96 to:view];
+        [[self button:@"Download\u2026" action:@selector(downloadUsed:) x:404 width:122 to:view] setKeyEquivalent:@"\r"];
+    } else {
+        [[self button:@"OK" action:@selector(laterUsed:) x:430 width:96 to:view] setKeyEquivalent:@"\r"];
+    }
 
     [window setContentView:view];
     [window center];

@@ -51,6 +51,7 @@
 #include "fliplist.h"
 #include "joystick.h"
 #include "lib.h"
+#include "log.h"
 #include "machine.h"
 #include "mainlock.h"
 #include "monitor/monitor_binary.h"
@@ -75,6 +76,18 @@
 
 #include "cocoa_bridge.h"
 #include "cocoa_glue.h"
+
+#ifdef USE_COREAUDIO
+void sound_coreaudio_reserve(int on);           /* arch/shared/sounddrv/soundcoreaudio.c */
+int  sound_coreaudio_room(void);
+int  sound_coreaudio_gaps(void);
+int  sound_coreaudio_store(void);
+#else
+#define sound_coreaudio_reserve(on)
+#define sound_coreaudio_room()  -1
+#define sound_coreaudio_gaps()  0
+#define sound_coreaudio_store() 0
+#endif
 
 /* ------------------------------------------------------------------ */
 /* menu model */
@@ -1039,9 +1052,18 @@ void cu_live_resize(int active)
         cocoa_live_resize = active;
         /* if the emulation stands still meanwhile, only the picture is redrawn */
         if (active) {
+            memset(&cocoa_busy, 0, sizeof cocoa_busy);
+            cocoa_busy.lowest_store = 9999;
+            cocoa_busy.start = SDL_GetTicks();
+            cocoa_busy.gaps = sound_coreaudio_gaps();
             cu_menu_begin();
         } else {
             cu_menu_end();
+            log_message(LOG_DEFAULT, "Resized for %d ms: %d sizes, %d frames, %d pictures, %d left out. Longest: frame %d ms, "
+                        "picture %d ms, between frames %d ms. Sound: at least %d ms in store, %d gaps.",
+                        (int)(SDL_GetTicks() - cocoa_busy.start), cocoa_busy.sizes, cocoa_busy.steps, cocoa_busy.pictures,
+                        cocoa_busy.skipped, cocoa_busy.longest_step, cocoa_busy.longest_picture, cocoa_busy.longest_pause,
+                        cocoa_busy.lowest_store, sound_coreaudio_gaps() - cocoa_busy.gaps);
         }
     }
 }
@@ -1227,17 +1249,17 @@ int cu_modal_active(void)
     return modal_nesting > 0;
 }
 
-#ifdef USE_COREAUDIO
-void sound_coreaudio_reserve(int on);           /* arch/shared/sounddrv/soundcoreaudio.c */
-int  sound_coreaudio_room(void);
-#else
-#define sound_coreaudio_reserve(on)
-#define sound_coreaudio_room()  -1
-#endif
 
 #define FRAME_MS    25                          /* a bit more than one needs */
 
 static int menus_open = 0;
+
+busy_stats_t cocoa_busy;
+
+int cu_menus_open(void)
+{
+    return menus_open > 0;
+}
 
 /* time for the emulation to do a frame, without having to wait in it? */
 int cu_frame_due(void)
@@ -1257,6 +1279,9 @@ int cu_frame_due(void)
         return 1;
     }
     room = sound_coreaudio_room();
+    if (room >= 0 && sound_coreaudio_store() < cocoa_busy.lowest_store) {
+        cocoa_busy.lowest_store = sound_coreaudio_store();
+    }
     return room >= 0 ? room >= FRAME_MS : vsync_frame_due();
 }
 

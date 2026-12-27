@@ -659,6 +659,7 @@ bool vsync_frame_due(void)
 }
 
 bool vsync_skip_all = false;
+int cocoa_skip_picture(void);        /* arch/sdl/video_sdl2.c */
 #endif
 
 bool vsync_should_skip_frame(struct video_canvas_s *canvas)
@@ -676,7 +677,7 @@ bool vsync_should_skip_frame(struct video_canvas_s *canvas)
     }
 
 #ifdef VICE_COCOA_UI
-    if (vsync_skip_all) {
+    if (vsync_skip_all || cocoa_skip_picture()) {
         return true;
     }
     /* the player has no use for the picture */

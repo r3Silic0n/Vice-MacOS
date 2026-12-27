@@ -169,6 +169,14 @@ int   cocoa_is_split(void);
 int   cocoa_on_emulation_stack(void);
 int   cocoa_step(void);                       /* 1: the emulation did a frame */
 int   cu_frame_due(void);
+/* what kept us busy while the window was resized, for the log */
+typedef struct busy_stats_s {
+    unsigned int start, last;               /* ms */
+    int steps, pictures, skipped, sizes;
+    int longest_step, longest_picture, longest_pause, lowest_store, gaps;
+} busy_stats_t;
+extern busy_stats_t cocoa_busy;
+int   cu_menus_open(void);
 void  co_close_menus(void);
 void  cocoa_wait_for_host(void);
 void  cocoa_on_host(void (*function)(void *), void *arg);
