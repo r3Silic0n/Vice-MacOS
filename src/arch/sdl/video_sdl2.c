@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * video_sdl2.c - SDL2 video
  *
@@ -575,6 +575,84 @@ static int cocoa_bar_height(SDL_Window *window)
     return CO_STATUSBAR_HEIGHT;
 }
 
+/* x128 without a second window: both screens share one, and its place */
+int cocoa_place_number(int canvas_idx)
+{
+    return sdl2_dual_window ? canvas_idx : 0;
+}
+
+/* called before the command line is read */
+void cocoa_load_places(void)
+{
+    int i, place[4];
+
+    for (i = 0; i < 2; i++) {
+        if (co_load_place(i, place)) {
+            sdl_initial_xpos[i] = place[0];
+            sdl_initial_ypos[i] = place[1];
+            sdl_initial_width[i] = place[2];
+            sdl_initial_height[i] = place[3];
+        }
+    }
+}
+
+/* The display it was on may be gone, or smaller. The title bar has to be within reach. */
+static void check_place(int number)
+{
+    int x = sdl_initial_xpos[number], y = sdl_initial_ypos[number], w = sdl_initial_width[number];
+    int i;
+
+    if (SDL_WINDOWPOS_ISCENTERED(x) || SDL_WINDOWPOS_ISCENTERED(y)) {
+        return;
+    }
+    if (w <= 0) {
+        w = 500;
+    }
+    for (i = 0; i < SDL_GetNumVideoDisplays(); i++) {
+        SDL_Rect r;
+
+        if (SDL_GetDisplayUsableBounds(i, &r) == 0
+            && x + w >= r.x + 100 && x <= r.x + r.w - 100 && y >= r.y && y <= r.y + r.h - 20) {
+            return;
+        }
+    }
+    sdl_initial_xpos[number] = sdl_initial_ypos[number] = SDL_WINDOWPOS_CENTERED;
+}
+
+/* Called all the time. Saves the place when the window has come to rest, so it's kept even
+ * if the program doesn't end properly. Not in fullscreen, nor during the change to it. */
+static void remember_place(video_container_t *container, int now)
+{
+    static struct {
+        int place[4], saved[4];
+        Uint32 since;
+    } windows[2];
+    video_canvas_t *canvas = SDL_GetWindowData(container->window, VIDEO_SDL2_CANVAS_INDEX_KEY);
+    int number, place[4];
+
+    if (canvas == NULL || machine_class == VICE_MACHINE_VSID) {
+        return;
+    }
+    number = cocoa_place_number(canvas->index);
+    if ((SDL_GetWindowFlags(container->window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN))
+        || container->bar_was_fullscreen || co_window_fullscreen(cocoa_window(container->window))) {
+        windows[number].since = SDL_GetTicks();
+        memcpy(windows[number].place, windows[number].saved, sizeof place);
+        return;
+    }
+    SDL_GetWindowPosition(container->window, &place[0], &place[1]);
+    SDL_GetWindowSize(container->window, &place[2], &place[3]);
+    if (memcmp(place, windows[number].place, sizeof place) != 0) {
+        memcpy(windows[number].place, place, sizeof place);
+        windows[number].since = SDL_GetTicks();
+    }
+    if (memcmp(place, windows[number].saved, sizeof place) != 0
+        && (now || SDL_GetTicks() - windows[number].since > 700)) {
+        memcpy(windows[number].saved, place, sizeof place);
+        co_save_place(number, place);
+    }
+}
+
 /* Show/hide the status bar and make room for it */
 static void cocoa_update_bar(video_container_t *container)
 {
@@ -596,6 +674,7 @@ static void cocoa_update_bar(video_container_t *container)
         }
     }
     container->bar_was_fullscreen = fullscreen;
+    remember_place(container, 0);
     {
         int wanted = machine_class != VICE_MACHINE_VSID
                      && (uistatusbar_state & (UISTATUSBAR_ACTIVE | UISTATUSBAR_ACTIVE_VDC));
@@ -770,6 +849,11 @@ static void sdl_container_destroy(video_container_t* container)
         return;
     }
 
+#ifdef VICE_COCOA_UI
+    if (container->window && container->renderer) {
+        remember_place(container, 1);
+    }
+#endif
     if (container->renderer) {
         SDL_DestroyRenderer(container->renderer);
         container->renderer = NULL;
@@ -837,6 +921,10 @@ static video_container_t* sdl_container_create(int canvas_idx)
 
     DBG(("sdl_container_create calculated width:%u height:%u", window_width, window_height));
 
+#ifdef VICE_COCOA_UI
+    canvas_idx = cocoa_place_number(canvas_idx);    /* only for the place from here on */
+    check_place(canvas_idx);
+#endif
     window_x = sdl_initial_xpos[canvas_idx];
     window_y = sdl_initial_ypos[canvas_idx];
 
@@ -1362,6 +1450,9 @@ void sdl2_video_resize_event(int canvas_idx, unsigned int w, unsigned int h)
         container->last_width = w;
         container->last_height = h;
 
+        #ifdef VICE_COCOA_UI
+        canvas_idx = cocoa_place_number(canvas_idx);
+#endif
         resources_set_int_sprintf("Window%dWidth", w, canvas_idx);
         resources_set_int_sprintf("Window%dHeight", h, canvas_idx);
     }
@@ -1584,6 +1675,11 @@ void sdl_ui_init_finalize(void)
             canvas->container = container;
             video_canvas_resize(sdl_canvaslist[i], 1);
             /* restore the saved window position */
+#ifdef VICE_COCOA_UI
+            if (i != cocoa_place_number(i)) {
+                continue;       /* the place of the second window */
+            }
+#endif
             SDL_SetWindowPosition(container->window, sdl_initial_xpos[i], sdl_initial_ypos[i]);
             SDL_SetWindowSize(container->window, sdl_initial_width[i], sdl_initial_height[i]);
         }

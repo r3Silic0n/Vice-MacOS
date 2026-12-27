@@ -892,6 +892,50 @@ void co_state_changed(void)
     }
 }
 
+/* The places of the emulator windows are kept like those of all other windows, not in the
+ * settings file: that's only written if a setting was changed. */
+static NSString *placeKey(int number)
+{
+    return number > 0 ? [NSString stringWithFormat:@"VICEEmulatorWindow%d", number] : @"VICEEmulatorWindow";
+}
+
+int co_load_place(int number, int *place)
+{
+    @autoreleasepool {
+        NSArray *saved = [[NSUserDefaults standardUserDefaults] arrayForKey:placeKey(number)];
+        NSUInteger i;
+
+        if ([saved count] != 4) {
+            return 0;
+        }
+        for (i = 0; i < 4; i++) {
+            place[i] = [[saved objectAtIndex:i] intValue];
+        }
+        return place[2] > 0 && place[3] > 0;
+    }
+}
+
+void co_save_place(int number, const int *place)
+{
+    @autoreleasepool {
+        NSMutableArray *values = [NSMutableArray array];
+        int i;
+
+        for (i = 0; i < 4; i++) {
+            [values addObject:[NSNumber numberWithInt:place[i]]];
+        }
+        [[NSUserDefaults standardUserDefaults] setObject:values forKey:placeKey(number)];
+        [[NSUserDefaults standardUserDefaults] synchronize];
+    }
+}
+
+int co_window_fullscreen(void *nswindow)
+{
+    NSWindow *window = (__bridge NSWindow *)nswindow;
+
+    return ([window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+}
+
 void co_shutdown(void)
 {
     if (controller != nil) {

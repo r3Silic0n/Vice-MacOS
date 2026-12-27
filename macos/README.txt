@@ -38,6 +38,8 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  Fixed: the place and size of the emulator window were only kept if a setting was
+            changed as well, and never by x128. Now every emulator remembers them.
 2026-12-27  A window for the fliplist: "Fliplist..." in the disk window (Cmd-8), "Edit
             fliplist..." in the Drive menu and in the menu of the drive in the status bar.
             All disks that belong to the selected one ("Disk 1 of 3", "Side A", "game_1")

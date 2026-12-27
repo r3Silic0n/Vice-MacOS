@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-26 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * main.c - VICE main startup entry.
  *
@@ -75,6 +75,10 @@ void cocoa_ui_loop(void);
 #include "version.h"
 #include "video.h"
 #include "vsyncapi.h"
+
+#ifdef VICE_COCOA_UI
+void cocoa_load_places(void);   /* arch/sdl/video_sdl2.c */
+#endif
 
 #ifdef USE_SVN_REVISION
 #include "svnversion.h"
@@ -495,6 +499,10 @@ int main_program(int argc, char **argv)
                 return -1;
             }
         }
+#ifdef VICE_COCOA_UI
+        /* newer than in the file, but the command line comes first */
+        cocoa_load_places();
+#endif
     }
 
     /* FIXME: it should be possible to init the log system much earlier */

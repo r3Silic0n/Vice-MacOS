@@ -129,6 +129,12 @@ static const Uint8 hat_map[] = {
 /* ----------------------------------------------------------------- */
 /* ui.h */
 
+#ifdef VICE_COCOA_UI
+#define PLACE_NUMBER(idx) cocoa_place_number(idx)
+#else
+#define PLACE_NUMBER(idx) (idx)
+#endif
+
 /* Misc. SDL event handling */
 void ui_handle_misc_sdl_event(SDL_Event e)
 {
@@ -158,8 +164,8 @@ void ui_handle_misc_sdl_event(SDL_Event e)
                 SDL_GetWindowPosition(window, &wx, &wy);
                 DBG(("ui_handle_misc_sdl_event: SDL_WINDOWEVENT_MOVED (%d,%d)  (%d,%d) Window %u Canvas: %d",
                         e.window.data1, e.window.data2, wx, wy, e.window.windowID, canvas->index));
-                resources_set_int_sprintf("Window%dXpos", wx, canvas->index);
-                resources_set_int_sprintf("Window%dYpos", wy, canvas->index);
+                resources_set_int_sprintf("Window%dXpos", wx, PLACE_NUMBER(canvas->index));
+                resources_set_int_sprintf("Window%dYpos", wy, PLACE_NUMBER(canvas->index));
                 break;
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 DBG(("ui_handle_misc_sdl_event: SDL_WINDOWEVENT_FOCUS_GAINED"));

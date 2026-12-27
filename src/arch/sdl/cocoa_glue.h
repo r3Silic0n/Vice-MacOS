@@ -45,6 +45,7 @@ int   cocoa_joy_window_open(void);
 void  cocoa_joy_save_maps(void);
 int   cocoa_resources_init(void);
 void  cocoa_refresh_bar(void);
+int   cocoa_place_number(int canvas_idx);
 extern int cocoa_bar_overlay;
 void *cocoa_window(SDL_Window *window);     /* NSWindow */
 

@@ -230,6 +230,10 @@ void  co_poll_hide(void);
 #define CO_STATUSBAR_HEIGHT 24
 #define CO_JOYPORTS 10
 /* full screen: only while the pointer is at the lower edge. returns 1 if it's shown over the picture */
+/* place of an emulator window: x, y, width, height; 0: there's none yet */
+int   co_load_place(int number, int *place);
+void  co_save_place(int number, const int *place);
+int   co_window_fullscreen(void *nswindow);     /* also on the way into it and back */
 int   co_sb_update(void *nswindow, int visible, int fullscreen);
 void  co_sb_speed(int percent, int fps, int warp, int paused);
 /* enabled: 1 emulated drive, 2 virtual device (no true drive emulation) */
