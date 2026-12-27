@@ -34,6 +34,8 @@ void      CUShowSettings(void);
 void      CUShowSettingsPage(NSString *parent, NSString *title);
 void      CURefreshSettings(void);
 void      CURefreshLevels(void);
+void      CUCheckForUpdates(void);              /* cocoa_update.m */
+void      CUStartUpdateCheck(void);
 void      CUShowLevels(NSView *button, int kind);  /* the sliders of the status bar */
 extern NSView *CULevelsTop;                     /* shown above the sliders, may be nil */
 void      CURefreshJoystick(void);

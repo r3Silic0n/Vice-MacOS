@@ -129,6 +129,9 @@ int   cu_levels(int kind, cu_level_t *out);
 void  cu_settings_open(int open);
 /* something was changed in it: saved when it's closed */
 void  cu_settings_changed(int changed);
+/* look for new versions at the start; the same for all emulators */
+int   cu_update_enabled(void);
+void  cu_update_enable(int on);
 enum { CU_MON_SYSTEM = 0, CU_MON_WHITE, CU_MON_GREEN, CU_MON_AMBER, CU_MON_BLUE, CU_MON_COLORS };
 const char *cu_monitor_font(int *size, int *colors, int *lines);
 /* keysets and game controllers. Devices: the two keysets, then the controllers */

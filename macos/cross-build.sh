@@ -45,6 +45,7 @@ mk() { # exe dir icon "Name" exts
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>3.11</string>
 <key>CFBundleVersion</key><string>$VERSION</string>
+<key>VICEBuildDate</key><string>$(date -u +%Y-%m-%dT%H:%M:%SZ)</string>
 <key>CFBundleGetInfoString</key><string>VICE 3.11 $4 emulator, macOS build $VERSION</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>

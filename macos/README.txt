@@ -38,6 +38,9 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  Looks for a new version on GitHub, once a day at most, and shows what's new in it.
+            Also with "Check for Updates..." in the VICE menu. Nothing is installed by itself;
+            Settings > General switches it off for all emulators.
 2026-12-27  The emulation goes on, with sound, while a menu is open and while the size of the
             window is changed. Dialogs still stop it. The emulation runs 160 ms ahead then,
             so that the sound has no gaps when macOS is busy with the menu or the window.

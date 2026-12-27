@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
 /*
  * menu_settings.c - Common SDL settings related functions.
  *
@@ -27,6 +27,7 @@
 
 #include "vice.h"
 #ifdef VICE_COCOA_UI
+#include "cocoa_bridge.h"
 #include "cocoa_glue.h"
 #endif
 #include "types.h"
@@ -218,8 +219,8 @@ static const ui_menu_entry_t keymap_index_submenu_entries[] = {
 
 /* offset in settings_manager_menu[] */
 #ifdef VICE_COCOA_UI
-#define SETTINGS_KEYBOARD_MAPPING_IDX   11
-#define SETTINGS_ACTIVE_KEYMAP_IDX      12
+#define SETTINGS_KEYBOARD_MAPPING_IDX   12
+#define SETTINGS_ACTIVE_KEYMAP_IDX      13
 #else
 #define SETTINGS_KEYBOARD_MAPPING_IDX   10
 #define SETTINGS_ACTIVE_KEYMAP_IDX      11
@@ -583,6 +584,16 @@ static const ui_menu_entry_t define_ui_keyset_menu[] = {
 UI_MENU_DEFINE_TOGGLE(KbdStatusbar)
 #ifdef VICE_COCOA_UI
 UI_MENU_DEFINE_TOGGLE(PauseOnSettings)
+
+/* not a resource: it's the same for all emulators */
+static UI_MENU_CALLBACK(update_check_callback)
+{
+    if (activated) {
+        cu_update_enable(!cu_update_enabled());
+        return NULL;
+    }
+    return cu_update_enabled() ? MENU_CHECKMARK_CHECKED_STRING : NULL;
+}
 #endif
 
 ui_menu_entry_t settings_manager_menu[] = {
@@ -627,6 +638,10 @@ ui_menu_entry_t settings_manager_menu[] = {
     {   .string   = "Pause while the settings are open",
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_PauseOnSettings_callback
+    },
+    {   .string   = "Look for new versions automatically",
+        .type     = MENU_ENTRY_OTHER_TOGGLE,
+        .callback = update_check_callback
     },
 #endif
     SDL_MENU_ITEM_SEPARATOR,
@@ -766,6 +781,10 @@ ui_menu_entry_t settings_manager_menu_vsid[] = {
     {   .string   = "Pause while the settings are open",
         .type     = MENU_ENTRY_RESOURCE_TOGGLE,
         .callback = toggle_PauseOnSettings_callback
+    },
+    {   .string   = "Look for new versions automatically",
+        .type     = MENU_ENTRY_OTHER_TOGGLE,
+        .callback = update_check_callback
     },
 #endif
     SDL_MENU_ITEM_SEPARATOR,

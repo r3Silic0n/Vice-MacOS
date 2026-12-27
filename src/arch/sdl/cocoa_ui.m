@@ -422,6 +422,11 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     }
 }
 
+- (void)checkForUpdates:(id)sender
+{
+    CUCheckForUpdates();
+}
+
 - (void)settings:(id)sender
 {
     CUShowSettings();
@@ -545,6 +550,7 @@ static void buildMenuBar(void)
     /* application */
     app = [[NSMenu alloc] initWithTitle:@"VICE"];
     addPlain(app, @"About VICE", @selector(about:), @"", 0, controller);
+    addPlain(app, @"Check for Updates\u2026", @selector(checkForUpdates:), @"", 0, controller);
     [app addItem:[NSMenuItem separatorItem]];
     addPlain(app, @"Settings\u2026", @selector(settings:), @",", NSEventModifierFlagCommand, controller);
     [app addItem:[NSMenuItem separatorItem]];
@@ -923,6 +929,7 @@ void co_ui_ready(void)
                                                                 userInfo:nil repeats:YES]
                                   forMode:NSEventTrackingRunLoopMode];
         buildMenuBar();
+        CUStartUpdateCheck();
         if (co_ready_hook != NULL) {
             co_ready_hook();
         }
