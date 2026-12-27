@@ -78,6 +78,9 @@
 #ifdef VICE_COCOA_UI
 #include "cocoa_bridge.h"
 #include "cocoa_glue.h"
+#define SET_FULLSCREEN set_fullscreen
+#else
+#define SET_FULLSCREEN SDL_SetWindowFullscreen
 #endif
 
 #ifdef SDL_DEBUG
@@ -573,6 +576,25 @@ static int cocoa_bar_height(SDL_Window *window)
         return 0;
     }
     return CO_STATUSBAR_HEIGHT;
+}
+
+/* The emulation stands still during the animation. It must not try to catch up afterwards,
+ * and no sound must be repeated meanwhile. */
+int cocoa_switching_fullscreen = 0;
+
+static void set_fullscreen(SDL_Window *window, Uint32 flags)
+{
+    int change = ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != flags);
+
+    if (change) {
+        cocoa_switching_fullscreen = 1;
+        cu_modal_begin();
+    }
+    SDL_SetWindowFullscreen(window, flags);
+    if (change) {
+        cu_modal_end();
+        cocoa_switching_fullscreen = 0;
+    }
 }
 
 /* x128 without a second window: both screens share one, and its place */
@@ -1388,12 +1410,12 @@ void video_canvas_resize(struct video_canvas_s *canvas, char resize_canvas)
                                       canvas->videoconfig->fullscreen_custom_height);
                     SDL_SetWindowFullscreen(canvas->container->window, SDL_WINDOW_FULLSCREEN);
                 } else {
-                    SDL_SetWindowFullscreen(canvas->container->window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+                    SET_FULLSCREEN(canvas->container->window, SDL_WINDOW_FULLSCREEN_DESKTOP);
                 }
             } else {
                 int flags = SDL_GetWindowFlags(canvas->container->window);
                 if (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) {
-                    SDL_SetWindowFullscreen(canvas->container->window, 0);
+                    SET_FULLSCREEN(canvas->container->window, 0);
                     canvas->container->leaving_fullscreen = 1;
                 }
             }

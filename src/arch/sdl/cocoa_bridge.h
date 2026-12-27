@@ -233,6 +233,7 @@ void  co_poll_hide(void);
 /* place of an emulator window: x, y, width, height; 0: there's none yet */
 int   co_load_place(int number, int *place);
 void  co_save_place(int number, const int *place);
+extern int cocoa_switching_fullscreen;          /* SDL is doing it, and waits for the end */
 int   co_window_fullscreen(void *nswindow);     /* also on the way into it and back */
 int   co_sb_update(void *nswindow, int visible, int fullscreen);
 void  co_sb_speed(int percent, int fps, int warp, int paused);

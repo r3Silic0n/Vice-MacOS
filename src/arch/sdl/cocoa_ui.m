@@ -173,6 +173,7 @@ static void setShortcut(NSMenuItem *item, int keychar, int keymod)
 @interface CUMenuController : NSObject <NSMenuDelegate>
 {
     int trackingDepth;
+    NSTimeInterval fullscreenChange;    /* going on until then */
 }
 @end
 
@@ -358,9 +359,24 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     }
 }
 
+/* AppKit calls the animation of a fullscreen change a live resize too. Drawing the picture
+ * for each step of it, and waiting for the display each time, makes it stutter. */
+- (void)fullscreenBegan:(NSNotification *)note
+{
+    fullscreenChange = [NSDate timeIntervalSinceReferenceDate] + 5;
+    cu_live_resize(0);
+}
+
+- (void)fullscreenEnded:(NSNotification *)note
+{
+    fullscreenChange = [NSDate timeIntervalSinceReferenceDate] + 0.3;
+}
+
 - (void)resizeBegan:(NSNotification *)note
 {
-    cu_live_resize(1);
+    if (!cocoa_switching_fullscreen && [NSDate timeIntervalSinceReferenceDate] > fullscreenChange) {
+        cu_live_resize(1);
+    }
 }
 
 - (void)resizeEnded:(NSNotification *)note
@@ -875,6 +891,14 @@ void co_ui_ready(void)
                    name:NSWindowWillStartLiveResizeNotification object:nil];
         [nc addObserver:controller selector:@selector(resizeEnded:)
                    name:NSWindowDidEndLiveResizeNotification object:nil];
+        [nc addObserver:controller selector:@selector(fullscreenBegan:)
+                   name:NSWindowWillEnterFullScreenNotification object:nil];
+        [nc addObserver:controller selector:@selector(fullscreenBegan:)
+                   name:NSWindowWillExitFullScreenNotification object:nil];
+        [nc addObserver:controller selector:@selector(fullscreenEnded:)
+                   name:NSWindowDidEnterFullScreenNotification object:nil];
+        [nc addObserver:controller selector:@selector(fullscreenEnded:)
+                   name:NSWindowDidExitFullScreenNotification object:nil];
         buildMenuBar();
         if (co_ready_hook != NULL) {
             co_ready_hook();
