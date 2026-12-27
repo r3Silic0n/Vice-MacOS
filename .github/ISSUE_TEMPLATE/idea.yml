@@ -1,0 +1,10 @@
+name: Suggest something
+description: An idea for the macOS version of VICE
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true

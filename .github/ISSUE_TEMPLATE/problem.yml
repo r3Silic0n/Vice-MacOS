@@ -1,0 +1,59 @@
+name: Report a problem
+description: Something in the macOS version of VICE does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping! This is an unofficial version, so please report its problems here and not to the VICE team.
+  - type: input
+    id: build
+    attributes:
+      label: macOS build
+      description: "Open About VICE in the first menu next to the Apple menu. The number is after the version."
+      placeholder: "261226.8"
+    validations:
+      required: true
+  - type: dropdown
+    id: emulator
+    attributes:
+      label: Emulator
+      options:
+        - x64sc (C64)
+        - xscpu64 (C64 with SuperCPU)
+        - x64dtv (C64 DTV)
+        - x128 (C128)
+        - xvic (VIC-20)
+        - xplus4 (Plus/4, C16)
+        - xpet (PET)
+        - xcbm2 (CBM-II 6x0/7x0)
+        - xcbm5x0 (CBM-II 5x0)
+        - vsid (SID player)
+        - Several or all of them
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: "macOS 26.2, MacBook Air M2"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: "What did you do, what did you expect, and what happened instead? You can drag screenshots into this field."
+    validations:
+      required: true
+  - type: input
+    id: program
+    attributes:
+      label: Program or file
+      description: "If it only happens with a certain game, program or type of file: which one? Please do not attach copyrighted programs."
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: "Changed settings, a connected game controller, whether it happens every time, a crash report..."
