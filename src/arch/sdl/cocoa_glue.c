@@ -82,11 +82,15 @@ void sound_coreaudio_reserve(int on);           /* arch/shared/sounddrv/soundcor
 int  sound_coreaudio_room(void);
 int  sound_coreaudio_gaps(void);
 int  sound_coreaudio_store(void);
+int  sound_coreaudio_silent(void);
+void sound_coreaudio_allow_sleep(int on);
 #else
 #define sound_coreaudio_reserve(on)
 #define sound_coreaudio_room()  -1
 #define sound_coreaudio_gaps()  0
 #define sound_coreaudio_store() 0
+#define sound_coreaudio_silent() 0
+#define sound_coreaudio_allow_sleep(on)
 #endif
 
 /* ------------------------------------------------------------------ */
@@ -1701,6 +1705,42 @@ int cocoa_message(const char *title, const char *message, int mode)
         return 0;
     }
     return co_message(title, message, mode);
+}
+
+/* The display and the Mac may go to sleep while the emulator only stands there. SDL doesn't
+ * let them as long as the program runs. The keyboard and the mouse are watched by macOS
+ * itself, but a joystick isn't. */
+#define PLAYING_MS  (10 * 60 * 1000)
+#define SILENT_SEC  60
+
+static Uint32 joystick_time = 0;
+static int joystick_was_used = 0;
+
+void cocoa_joystick_used(const SDL_Event *event)
+{
+    /* the axes are never quite still */
+    if ((event->type == SDL_JOYAXISMOTION && abs(event->jaxis.value) > 16000)
+        || event->type == SDL_JOYBUTTONDOWN || event->type == SDL_JOYHATMOTION) {
+        joystick_time = SDL_GetTicks();
+        joystick_was_used = 1;
+    }
+}
+
+void cu_check_sleep(int in_front, int fullscreen)
+{
+    int running = !ui_pause_active();
+    int audible = running && sound_coreaudio_silent() < SILENT_SEC;
+    int recording = screenshot_is_recording() || sound_is_recording();
+    int playing = joystick_was_used && SDL_GetTicks() - joystick_time < PLAYING_MS;
+
+    /* the player needs no display, only the Mac */
+    if (machine_class != VICE_MACHINE_VSID && running
+        && (screenshot_is_recording() || (in_front && (playing || (fullscreen && audible))))) {
+        SDL_DisableScreenSaver();
+    } else {
+        SDL_EnableScreenSaver();
+    }
+    sound_coreaudio_allow_sleep(!audible && !recording);
 }
 
 int cu_read_only = 0;

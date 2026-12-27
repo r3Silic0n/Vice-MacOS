@@ -312,6 +312,9 @@ void ui_dispatch_events(void)
         cocoa_pump();
     }
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT) > 0) {
+#ifdef VICE_COCOA_UI
+        cocoa_joystick_used(&e);
+#endif
 #else
     while (SDL_PollEvent(&e)) {
 #endif

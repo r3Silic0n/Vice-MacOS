@@ -190,12 +190,39 @@ static AudioConverterRef converter;
 
 static atomic_int fade_wanted = 1;
 
+/* frames since something was heard */
+#define QUIET   64
+static atomic_uint quiet_frames;
+
+/* seconds since something was heard */
+int sound_coreaudio_silent(void)
+{
+    return fragments_per_second > 0 ? (int)(atomic_load(&quiet_frames) / (fragments_per_second * frames_in_fragment)) : 0;
+}
+
+/* The Mac doesn't go to sleep by itself while a program plays something, even if that's
+ * silence. It may, if this is on. */
+void sound_coreaudio_allow_sleep(int on)
+{
+    static int allowed = 0;
+    const AudioObjectPropertyAddress address = {
+        kAudioHardwarePropertySleepingIsAllowed, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster
+    };
+    UInt32 value = on ? 1 : 0;
+
+    if (on != allowed) {
+        allowed = on;
+        AudioObjectSetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, sizeof value, &value);
+    }
+}
+
 static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
 {
     static float offset[2], fade = 0.0f;
     static int last[2], in_gap = 1, waiting = 1;
     const float rate = (float)(fragments_per_second * frames_in_fragment + 1);
     const float decay = 1.0f - 1.0f / (rate * LEVEL_SECONDS);
+    int lowest = 32767, highest = -32768;
     unsigned int f, c;
 
     if (atomic_exchange(&fade_wanted, 0)) {
@@ -215,6 +242,10 @@ static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
                 offset[c] += (float)(last[c] - *sample);
             }
             last[c] = *sample;
+            if (c == 0 && !gap) {
+                lowest = *sample < lowest ? *sample : lowest;
+                highest = *sample > highest ? *sample : highest;
+            }
             if (*sample != 0) {
                 waiting = 0;
             }
@@ -232,6 +263,11 @@ static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
                 fade = 1.0f;
             }
         }
+    }
+    if (highest - lowest > QUIET) {
+        atomic_store(&quiet_frames, 0);
+    } else if (atomic_load(&quiet_frames) < 0x40000000) {
+        atomic_fetch_add(&quiet_frames, frames);
     }
 }
 #endif

@@ -38,6 +38,9 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-27  The display and the Mac can go to sleep while an emulator is running. They don't
+            while a joystick is used, for fullscreen with sound, recordings and, only the Mac
+            itself, for music.
 2026-12-27  Fixed: a click of the sound at the start. It's faded in, and gaps don't click.
 2026-12-27  Fixed: started in the Terminal, the emulator stayed behind the other windows.
 2026-12-27  Looks for a new version on GitHub, once a day at most, and shows what's new in it.

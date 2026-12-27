@@ -47,6 +47,7 @@ int   cocoa_resources_init(void);
 void  cocoa_refresh_bar(void);
 void  cocoa_wait_for_display(int on);
 int   cocoa_skip_picture(void);
+void  cocoa_joystick_used(const SDL_Event *event);
 void  cocoa_picture_begin(void);
 void  cocoa_picture_end(void);
 /* Attaches the image. A drive that can't read it is changed to one that can, and this is

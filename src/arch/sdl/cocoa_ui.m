@@ -451,6 +451,16 @@ static void addSection(CUMenu *menu, void *handle, NSArray *indices)
     }
 }
 
+- (void)checkSleep:(NSTimer *)timer
+{
+    BOOL fullscreen = NO;
+
+    for (NSWindow *one in [NSApp windows]) {
+        fullscreen = fullscreen || ([one styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    }
+    cu_check_sleep([NSApp isActive], fullscreen);
+}
+
 - (void)checkForUpdates:(id)sender
 {
     CUCheckForUpdates();
@@ -958,6 +968,9 @@ void co_ui_ready(void)
                                                                 userInfo:nil repeats:YES]
                                   forMode:NSEventTrackingRunLoopMode];
         buildMenuBar();
+        [[NSRunLoop mainRunLoop] addTimer:[NSTimer timerWithTimeInterval:5 target:controller selector:@selector(checkSleep:)
+                                                                userInfo:nil repeats:YES]
+                                  forMode:NSRunLoopCommonModes];
         CUStartUpdateCheck();
         if (getppid() != 1) {
             [controller performSelector:@selector(comeToFront) withObject:nil afterDelay:0.3];

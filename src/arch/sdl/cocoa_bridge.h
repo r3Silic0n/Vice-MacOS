@@ -177,6 +177,7 @@ typedef struct busy_stats_s {
 } busy_stats_t;
 extern busy_stats_t cocoa_busy;
 int   cu_menus_open(void);
+void  cu_check_sleep(int in_front, int fullscreen);  /* every some seconds */
 void  co_close_menus(void);
 void  cocoa_wait_for_host(void);
 void  cocoa_on_host(void (*function)(void *), void *arg);
