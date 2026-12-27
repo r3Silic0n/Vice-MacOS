@@ -181,6 +181,61 @@ static unsigned int in_frame_byte_size;
 
 static AudioConverterRef converter;
 
+#ifdef VICE_COCOA_UI
+/* The chips have a level that isn't 0 even if nothing is heard. Going to it at once at the
+ * start, or to 0 and back if there's a gap, is a click. So the sound is faded in, and a jump
+ * at either end of a gap is levelled out in some ms. */
+#define FADE_SECONDS    0.3f
+#define LEVEL_SECONDS   0.02f
+
+static atomic_int fade_wanted = 1;
+
+static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
+{
+    static float offset[2], fade = 0.0f;
+    static int last[2], in_gap = 1, waiting = 1;
+    const float rate = (float)(fragments_per_second * frames_in_fragment + 1);
+    const float decay = 1.0f - 1.0f / (rate * LEVEL_SECONDS);
+    unsigned int f, c;
+
+    if (atomic_exchange(&fade_wanted, 0)) {
+        offset[0] = offset[1] = 0.0f;
+        last[0] = last[1] = 0;
+        fade = 0.0f;
+        in_gap = waiting = 1;
+    }
+    for (f = 0; f < frames; f++) {
+        int gap = f < silent;
+
+        for (c = 0; c < in_channels && c < 2; c++) {
+            int16_t *sample = samples + f * in_channels + c;
+            float out;
+
+            if (gap != in_gap) {
+                offset[c] += (float)(last[c] - *sample);
+            }
+            last[c] = *sample;
+            if (*sample != 0) {
+                waiting = 0;
+            }
+            out = ((float)*sample + offset[c]) * fade;
+            offset[c] *= decay;
+            if (offset[c] < 0.5f && offset[c] > -0.5f) {
+                offset[c] = 0.0f;
+            }
+            *sample = (int16_t)(out > 32767.0f ? 32767.0f : out < -32768.0f ? -32768.0f : out);
+        }
+        in_gap = gap;
+        if (!waiting && fade < 1.0f) {
+            fade += 1.0f / (rate * FADE_SECONDS);
+            if (fade > 1.0f) {
+                fade = 1.0f;
+            }
+        }
+    }
+}
+#endif
+
 static OSStatus converter_input(AudioConverterRef inAudioConverter,
                                 UInt32 * ioNumberDataPackets,
                                 AudioBufferList * ioData,
@@ -194,6 +249,9 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
 
     int16_t *source;
     int16_t *dest;
+#ifdef VICE_COCOA_UI
+    unsigned int all_frames = needed_frames, silent_frames = 0;
+#endif
 
     /* ensure our copy buffer is large enough */
     if (needed_bytes > copybuffer_size_bytes) {
@@ -223,6 +281,7 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
         memset(dest, 0, needed_bytes - queued_bytes);
 #ifdef VICE_COCOA_UI
         atomic_fetch_add(&gaps, 1);
+        silent_frames = needed_frames - queued_frames;
 #endif
         dest = (int16_t *)(copybuffer + needed_bytes - queued_bytes);
 
@@ -260,6 +319,10 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
             atomic_fetch_sub(&fragments_in_queue, 1);
         }
     }
+
+#ifdef VICE_COCOA_UI
+    smooth((int16_t *)copybuffer, all_frames, silent_frames);
+#endif
 
     return kAudioHardwareNoError;
 }
@@ -743,6 +806,7 @@ static int coreaudio_init(const char *param, int *speed,
 #ifdef VICE_COCOA_UI
     fragments_per_second = (unsigned int)*speed / frames_in_fragment;
     reserve_count = fragments_per_second * RESERVE_MS / 1000 + 1;
+    atomic_store(&fade_wanted, 1);
 #endif
     ringbuffer = lib_calloc(RING_COUNT, bytes_in_fragment);
 
