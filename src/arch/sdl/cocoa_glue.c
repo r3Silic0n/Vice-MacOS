@@ -426,6 +426,20 @@ int cocoa_resources_save(void)
     return result;
 }
 
+void cu_keep(const char * const *resources, int count)
+{
+    int result = 0;
+
+    if (count > 0) {
+        mainlock_obtain();
+        result = resources_save_only(resources, count);
+        mainlock_release();
+    }
+    if (result != 0) {
+        co_sb_note("The settings could not be saved");
+    }
+}
+
 void cocoa_save_changes(void)
 {
     cocoa_joy_save_maps();

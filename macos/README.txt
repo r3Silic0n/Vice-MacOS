@@ -38,6 +38,9 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-28  What is set in the picture and sound panels of the status bar (CRT emulation,
+            brightness, volume, ...) is kept. Only these settings are saved, not what else
+            was changed for the moment.
 2026-12-27  The display and the Mac can go to sleep while an emulator is running. They don't
             while a joystick is used, for fullscreen with sound, recordings and, only the Mac
             itself, for music.

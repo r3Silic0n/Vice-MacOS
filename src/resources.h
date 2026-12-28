@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-28 */
 /*
  * resources.h - Resource handling for VICE.
  *
@@ -166,6 +167,9 @@ int resources_get_string_sprintf(const char *name, const char **value_return, ..
 int resources_get_default_value(const char *name, void *value_return);
 resource_type_t resources_query_type(const char *name);
 int resources_save(const char *fname);
+#ifdef VICE_COCOA_UI
+int resources_save_only(const char * const *names, int count);
+#endif
 
 /* load resources from a file, keep existing settings */
 int resources_load(const char *fname);

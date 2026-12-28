@@ -129,6 +129,8 @@ int   cu_levels(int kind, cu_level_t *out);
 void  cu_settings_open(int open);
 /* something was changed in it: saved when it's closed */
 void  cu_settings_changed(int changed);
+/* save only these settings; not those that were only changed for the moment */
+void  cu_keep(const char * const *resources, int count);
 /* look for new versions at the start; the same for all emulators */
 int   cu_update_enabled(void);
 void  cu_update_enable(int on);

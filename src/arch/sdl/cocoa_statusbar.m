@@ -121,6 +121,9 @@ static void redraw(void)
 {
     int kind, count;
     cu_level_t levels[CU_LEVELS_MAX];
+    int kept[CU_LEVELS_MAX];        /* the values in the settings file */
+    char filter[64];                /* its resource, or "" */
+    int keptFilter;
 }
 @property (strong) NSPopover *popover;
 @property (strong) NSMutableArray *sliders;
@@ -157,7 +160,41 @@ static int levelsClosedKind = -1;
     if (value != l->value && cu_slide(l->resource, value)) {
         l->value = value;
         [self showNumber:i];
+        [self keepSoon];
     }
+}
+
+/* What is set here stays, like in the settings window. */
+- (void)keep
+{
+    const char *changed[CU_LEVELS_MAX + 1];
+    cu_level_t now[CU_LEVELS_MAX];
+    char resource[64];
+    int i, j, n = cu_levels(kind, now), changes = 0, on;
+
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(keep) object:nil];
+    for (i = 0; i < count; i++) {
+        for (j = 0; j < n; j++) {
+            if (strcmp(now[j].resource, levels[i].resource) == 0 && now[j].value != kept[i]) {
+                kept[i] = now[j].value;
+                changed[changes++] = levels[i].resource;
+            }
+        }
+    }
+    on = cu_crt_filter(resource, sizeof resource);
+    if (filter[0] != 0 && strcmp(resource, filter) == 0 && on != keptFilter) {
+        keptFilter = on;
+        changed[changes++] = filter;
+    }
+    cu_keep(changed, changes);
+}
+
+/* not for each step of a slider */
+- (void)keepSoon
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(keep) object:nil];
+    [self performSelector:@selector(keep) withObject:nil afterDelay:1
+                  inModes:[NSArray arrayWithObject:NSRunLoopCommonModes]];
 }
 
 - (void)refresh
@@ -197,6 +234,7 @@ static int levelsClosedKind = -1;
         cu_slide(levels[i].resource, levels[i].standard);
     }
     [self refresh];
+    [self keepSoon];
 }
 
 - (void)crtSwitched:(NSButton *)sender
@@ -207,10 +245,12 @@ static int levelsClosedKind = -1;
     if (on < 0 || !cu_enter(resource, CU_EDIT_INT, on == 1 ? "0" : "1", 0, 0)) {
         NSBeep();
     }
+    [self keepSoon];
 }
 
 - (void)popoverWillClose:(NSNotification *)notification
 {
+    [self keep];
     closedLevels = self;
     levelsClosed = [NSDate timeIntervalSinceReferenceDate];
     levelsClosedKind = kind;
@@ -228,7 +268,7 @@ static int levelsClosedKind = -1;
     NSViewController *owner = [[NSViewController alloc] init];
     NSFont *font = [NSFont systemFontOfSize:12];
     char resource[64];
-    BOOL filter;
+    BOOL crtSwitch;
     int i;
 
     kind = which;
@@ -236,11 +276,16 @@ static int levelsClosedKind = -1;
     if (count == 0) {
         return;
     }
-    filter = kind == CU_LEVELS_PICTURE && cu_crt_filter(resource, sizeof resource) >= 0;
+    keptFilter = kind == CU_LEVELS_PICTURE ? cu_crt_filter(resource, sizeof resource) : -1;
+    crtSwitch = keptFilter >= 0;
+    snprintf(filter, sizeof filter, "%s", crtSwitch ? resource : "");
+    for (i = 0; i < count; i++) {
+        kept[i] = levels[i].value;
+    }
     [self setSliders:[NSMutableArray array]];
     [self setNumbers:[NSMutableArray array]];
 
-    y = edge + 30 + count * row + (filter ? row + 4 : 0) + 8 + NSHeight([CULevelsTop frame]);
+    y = edge + 30 + count * row + (crtSwitch ? row + 4 : 0) + 8 + NSHeight([CULevelsTop frame]);
     content = [[CULevelsView alloc] initWithFrame:NSMakeRect(0, 0, width, y)];
     y -= 8;
     if (CULevelsTop != nil) {
@@ -252,10 +297,10 @@ static int levelsClosedKind = -1;
         NSTextField *label, *number;
         CULiveSlider *slider;
 
-        if (filter && !levels[i].enabled && strstr(levels[i].resource, "PAL") == NULL) {
+        if (crtSwitch && !levels[i].enabled && strstr(levels[i].resource, "PAL") == NULL) {
             continue;
         }
-        if (filter && [self crt] == nil && strstr(levels[i].resource, "PAL") != NULL) {
+        if (crtSwitch && [self crt] == nil && strstr(levels[i].resource, "PAL") != NULL) {
             /* the sliders below it need this */
             y -= row + 4;
             [self setCrt:[[NSButton alloc] initWithFrame:NSMakeRect(edge, y + 4, width - 2 * edge, 18)]];

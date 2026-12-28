@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-28 */
 /*
  * resources.c - Resource (setting) handling for VICE.
  *
@@ -1482,6 +1483,116 @@ static int resource_item_isdefault(int num)
 /* Save all the resources into file `fname'.  If `fname' is NULL, save them
    in the default resource file.  Writing the resources does not destroy the
    resources for the other emulators.  */
+#ifdef VICE_COCOA_UI
+/* Writes only these resources to the config file and leaves everything else in it as it is.
+ * resources_save() would also keep what was only changed for the moment. */
+int resources_save_only(const char * const *names, int count)
+{
+    char *fname = NULL, *new_name;
+    FILE *in_file = NULL, *out_file;
+    char buf[4096];
+    int i, inside = 0, line_start = 1, skip = 0, written = 0, result = 0;
+
+    /* the same file as in resources_save() */
+    if (vice_config_file == NULL) {
+        fname = archdep_default_portable_resource_file_name();
+        if (fname == NULL || archdep_access(fname, ARCHDEP_ACCESS_R_OK) != 0) {
+            lib_free(fname);
+            fname = archdep_default_resource_file_name();
+        }
+    } else {
+        fname = lib_strdup(vice_config_file);
+    }
+    if (util_file_exists(fname)) {
+        in_file = archdep_access(fname, ARCHDEP_ACCESS_W_OK) == 0 ? fopen(fname, MODE_READ_TEXT) : NULL;
+        if (in_file == NULL) {
+            lib_free(fname);
+            return RESERR_WRITE_PROTECTED;
+        }
+    }
+    new_name = util_concat(fname, ".new", NULL);
+    out_file = fopen(new_name, MODE_WRITE_TEXT);
+    if (out_file == NULL) {
+        if (in_file != NULL) {
+            fclose(in_file);
+        }
+        lib_free(new_name);
+        lib_free(fname);
+        return RESERR_CANNOT_CREATE_FILE;
+    }
+
+    while (in_file != NULL && fgets(buf, sizeof buf, in_file) != NULL) {
+        if (line_start) {
+            skip = 0;
+            if (buf[0] == '[') {
+                size_t len = strlen(machine_id);
+
+                inside = strncmp(buf + 1, machine_id, len) == 0 && buf[len + 1] == ']';
+            } else if (inside) {
+                for (i = 0; i < count; i++) {
+                    size_t len = strlen(names[i]);
+
+                    if (util_strncasecmp(buf, names[i], len) == 0 && buf[len] == '=') {
+                        skip = 1;
+                    }
+                }
+            }
+        }
+        if (!skip) {
+            fputs(buf, out_file);
+        }
+        line_start = strchr(buf, '\n') != NULL;
+        if (line_start && inside && !written && buf[0] == '[') {
+            /* at the top of the section */
+            for (i = 0; i < count; i++) {
+                resource_ram_t *res = lookup(names[i]);
+
+                if (res != NULL && !resource_item_isdefault((unsigned int)(res - resources))) {
+                    write_resource_item(out_file, (int)(res - resources));
+                }
+            }
+            written = 1;
+        }
+    }
+    if (!written) {
+        if (in_file == NULL) {
+            fprintf(out_file, "[Version]\nConfigVersion=%s\n", VERSION);
+        }
+        fprintf(out_file, "%s\n[%s]\n", line_start ? "" : "\n", machine_id);
+        for (i = 0; i < count; i++) {
+            resource_ram_t *res = lookup(names[i]);
+
+            if (res != NULL && !resource_item_isdefault((unsigned int)(res - resources))) {
+                write_resource_item(out_file, (int)(res - resources));
+            }
+        }
+        fprintf(out_file, "\n");
+    }
+    if (in_file != NULL) {
+        if (ferror(in_file)) {
+            result = RESERR_READ_ERROR;
+        }
+        fclose(in_file);
+    }
+    if (ferror(out_file)) {
+        result = RESERR_CANNOT_CREATE_FILE;
+    }
+    if (fclose(out_file) != 0) {
+        result = RESERR_CANNOT_CREATE_FILE;
+    }
+    /* the old file is there until the new one is complete */
+    if (result == 0 && archdep_rename(new_name, fname) != 0) {
+        result = RESERR_CANNOT_RENAME_FILE;
+    }
+    if (result != 0) {
+        archdep_remove(new_name);
+    }
+    lib_free(new_name);
+    lib_free(fname);
+    return result;
+}
+#endif
+
 int resources_save(const char *fname)
 {
     char *backup_name = NULL;
