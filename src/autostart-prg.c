@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-30 */
 /** \file   autostart-prg.c
  * \brief   Handle autostart of program files
  *
@@ -122,6 +123,72 @@ static void free_prg(autostart_prg_t *prg)
 {
     lib_free(prg->data);
     lib_free(prg);
+}
+
+/* Is there a BASIC program in `data' that can be moved to another address?
+   Not if its first line is a SYS into the program itself. */
+int autostart_prg_is_basic(const uint8_t *data, uint32_t size, uint16_t addr)
+{
+    uint32_t line = 0, next, i, target;
+    int lines = 0;
+
+    while (line + 2 <= size && data[line + 1] != 0) {
+        next = data[line] | (data[line + 1] << 8);
+        if (next < addr + line + 5 || next - addr + 2 > size) {
+            return 0;
+        }
+        next -= addr;
+        /* the link must be the one that belongs to the end of the line */
+        for (i = line + 4; i < next - 1 && data[i] != 0; i++) {
+            if (lines == 0 && data[i] == 0x9e) {        /* SYS */
+                uint32_t j = i + 1;
+
+                while (j < next && (data[j] == ' ' || data[j] == '(')) {
+                    j++;
+                }
+                for (target = 0; j < next && data[j] >= '0' && data[j] <= '9' && target < 0x10000; j++) {
+                    target = target * 10 + data[j] - '0';
+                }
+                if (target >= addr && target < addr + size) {
+                    return 0;
+                }
+            }
+        }
+        if (i != next - 1 || data[i] != 0) {
+            return 0;
+        }
+        line = next;
+        lines++;
+    }
+    return lines > 0 && line + 2 <= size;
+}
+
+/* Would a BASIC program with this load address end up in the wrong place with ",1"?
+   With GRAPHIC on, BASIC 3.5 starts at $4001, and that's what is saved. RUN looks for the
+   program at $1001 after a reset. Without ",1" it goes there, as with DLOAD, and
+   the GRAPHIC command of the program moves it. */
+int autostart_prg_moves(uint16_t addr)
+{
+    uint16_t start;
+
+    if (machine_class != VICE_MACHINE_PLUS4 || addr == 0) {
+        return 0;
+    }
+    mem_get_basic_text(&start, NULL);
+    return start != addr;
+}
+
+/* The links between the lines, which LOAD would calculate again. */
+static void relink(autostart_prg_t *prg, uint16_t from, uint16_t to)
+{
+    uint32_t line = 0, next;
+
+    while (prg->data[line + 1] != 0) {
+        next = (prg->data[line] | (prg->data[line + 1] << 8)) - from;
+        prg->data[line] = (uint8_t)(next + to);
+        prg->data[line + 1] = (uint8_t)((next + to) >> 8);
+        line = next;
+    }
 }
 
 /* ---------- main interface ---------- */
@@ -368,7 +435,12 @@ int autostart_prg_perform_injection(log_t log)
     mem_get_basic_text(&start, &end);
 
     /* load to basic start if requested */
-    if (autostart_basic_load) {
+    if (autostart_prg_moves(prg->start_addr)
+        && autostart_prg_is_basic(prg->data, prg->size, prg->start_addr)) {
+        log_message(autostart_log, "BASIC program from $%04x, moved to $%04x", prg->start_addr, start);
+        relink(prg, prg->start_addr, start);
+        prg->start_addr = start;
+    } else if (autostart_basic_load) {
         prg->start_addr = start;
     }
 

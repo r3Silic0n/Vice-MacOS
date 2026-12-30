@@ -1,3 +1,4 @@
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-30 */
 /*
  * autostart-prg.h - Handle autostart of program files
  *
@@ -43,6 +44,10 @@ typedef struct autostart_prg_s autostart_prg_t;
 #define AUTOSTART_PRG_MODE_DISK     2
 #define AUTOSTART_PRG_MODE_LAST     2
 #define AUTOSTART_PRG_MODE_DEFAULT  AUTOSTART_PRG_MODE_DISK
+
+/* Plus/4: BASIC programs that were saved while GRAPHIC was on */
+int autostart_prg_is_basic(const uint8_t *data, uint32_t size, uint16_t addr);
+int autostart_prg_moves(uint16_t addr);
 
 void autostart_prg_init(void);
 void autostart_prg_shutdown(void);

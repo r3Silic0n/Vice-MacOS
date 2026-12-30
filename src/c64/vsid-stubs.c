@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-25 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-30 */
 /*
  * vsidstubs.c - dummies for unneeded/unused functions
  *
@@ -1116,6 +1116,16 @@ int vdrive_get_last_read_ptr(void)
 }
 
 int vdrive_internal_create_format_disk_image(const char *filename, const char *diskname, unsigned int type)
+{
+    return 0;
+}
+
+vdrive_t *vdrive_internal_open_fsimage(const char *name, unsigned int read_only)
+{
+    return NULL;
+}
+
+int vdrive_internal_close_disk_image(vdrive_t *vdrive)
 {
     return 0;
 }

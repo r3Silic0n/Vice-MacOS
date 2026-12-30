@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-30 */
 /** \file   autostart.
  * \brief   Automatic image loading and starting.
  *
@@ -84,6 +84,8 @@
 #include "util.h"
 #include "vdrive.h"
 #include "vdrive-bam.h"
+#include "vdrive-iec.h"
+#include "vdrive-internal.h"
 #include "vice-event.h"
 #include "vsync.h"
 
@@ -181,6 +183,9 @@ static int autostart_type = -1;
 static size_t tap_initial_raw_offset = 0;
 
 int autostart_basic_load = 0;
+
+/* load address of the program if it's a BASIC program that can be moved, 0 if not */
+static uint16_t basic_program_addr = 0;
 
 int autostart_tape_basic_load = 1;
 
@@ -1341,6 +1346,7 @@ static void advance_loadingtape(void)
 static void advance_hasdisk(int unit, int drive)
 {
     char *tmp, *temp_name;
+    int basic_load;
     char drivestring[3] = {'0',':',0};
 
     /* DBG(("advance_hasdisk(unit: %d drive: %d)", unit, drive)); */
@@ -1371,6 +1377,12 @@ static void advance_hasdisk(int unit, int drive)
 
             /* now either device traps or TDE is enabled, but not both */
 
+            basic_load = autostart_basic_load;
+            if (!basic_load && autostart_prg_moves(basic_program_addr)) {
+                log_message(autostart_log, "BASIC program from $%04x, loading to the BASIC start", basic_program_addr);
+                basic_load = 1;
+            }
+
             /* emit LOAD command */
             if (drive_is_dualdrive_by_devnr(unit)) {
                 drivestring[0] = (drive == 1) ? '1' : '0';
@@ -1382,14 +1394,14 @@ static void advance_hasdisk(int unit, int drive)
                                autostart_program_name ?
                                autostart_program_name : "*",
                                unit,
-                               autostart_basic_load ? "" : ",1");
+                               basic_load ? "" : ",1");
             DBG(("advance_hasdisk(unit: %d drive: %d) LOAD\"%s%s\",%d%s",
                                unit, drive,
                                drivestring,
                                autostart_program_name ?
                                autostart_program_name : "*",
                                unit,
-                               autostart_basic_load ? "" : ",1"));
+                               basic_load ? "" : ",1"));
             kbdbuf_feed(tmp);
             lib_free(tmp);
 
@@ -2141,6 +2153,53 @@ static void autostart_disk_cook_name(char **name)
     }
 }
 
+/* Looks at the program before it's loaded: sets `basic_program_addr' to the load address if it's
+   a BASIC program that can be moved, and to 0 otherwise. */
+static void look_at_program(const uint8_t *data, uint32_t size)
+{
+    uint16_t addr;
+
+    basic_program_addr = 0;
+    if (size > 4) {
+        addr = data[0] | (data[1] << 8);
+        if (autostart_prg_is_basic(data + 2, size - 2, addr)) {
+            basic_program_addr = addr;
+        }
+    }
+}
+
+static void look_at_program_on_disk(const char *file_name, const char *name)
+{
+    vdrive_t *vdrive;
+    uint8_t *data;
+    uint32_t size = 0;
+    int status = SERIAL_OK;
+
+    basic_program_addr = 0;
+    if (machine_class != VICE_MACHINE_PLUS4 || !probe_disk_image(file_name)) {
+        return;
+    }
+    vdrive = vdrive_internal_open_fsimage(file_name, 1);
+    if (vdrive == NULL) {
+        return;
+    }
+    data = lib_malloc(0x10002);
+    if (vdrive_iec_open(vdrive, (const uint8_t *)name, (unsigned int)strlen(name), 0, NULL) == SERIAL_OK) {
+        while (size < 0x10002 && status == SERIAL_OK) {
+            status = vdrive_iec_read(vdrive, &data[size], 0);
+            if (status == SERIAL_OK || status == SERIAL_EOF) {
+                size++;
+            }
+        }
+        vdrive_iec_close(vdrive, 0);
+        if (status == SERIAL_EOF) {
+            look_at_program(data, size);
+        }
+    }
+    lib_free(data);
+    vdrive_internal_close_disk_image(vdrive);
+}
+
 /* Autostart disk image `file_name'.  */
 int autostart_disk(int unit, int drive, const char *file_name, const char *program_name,
                    unsigned int program_number, unsigned int runmode)
@@ -2175,6 +2234,7 @@ int autostart_disk(int unit, int drive, const char *file_name, const char *progr
 
     if (name) {
         autostart_disk_cook_name(&name);
+        look_at_program_on_disk(file_name, name);
         if (!crt_probe(file_name) &&
             probe_disk_image(file_name) &&
             !(file_system_attach_disk(unit, drive, file_name) < 0)) {
@@ -2285,6 +2345,22 @@ int autostart_prg(const char *file_name, unsigned int runmode)
 
     /* make sure to init TDE and traps status before each autostart */
     init_drive_emulation_state(unit, drive);
+
+    /* with a handle of its own, the one above is read later */
+    basic_program_addr = 0;
+    if (machine_class == VICE_MACHINE_PLUS4) {
+        fileio_info_t *look = fileio_open(file_name, NULL, FILEIO_FORMAT_RAW | FILEIO_FORMAT_P00,
+                                          FILEIO_COMMAND_READ | FILEIO_COMMAND_FSNAME,
+                                          FILEIO_TYPE_PRG, NULL);
+
+        if (look != NULL) {
+            uint8_t *data = lib_malloc(0x10002);
+
+            look_at_program(data, fileio_read(look, data, 0x10002));
+            lib_free(data);
+            fileio_close(look);
+        }
+    }
 
     /* determine how to load file */
     switch (AutostartPrgMode) {
