@@ -1,4 +1,4 @@
-/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-27 */
+/* Modified by r3Silic0n (Csaba Virag) for the native macOS (Aqua) version, last change 2026-12-31 */
 /*
  * soundcoreaudio.c - Implementation of the CoreAudio sound device.
  *
@@ -50,6 +50,10 @@
 #include <CoreAudio/CoreAudio.h>
 #include <stdatomic.h>
 #include <libkern/OSAtomic.h>
+#include <os/lock.h>
+#include <pthread.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 #include "archdep.h"
 #include "lib.h"
@@ -57,13 +61,34 @@
 #include "sound.h"
 #include "vsyncapi.h"
 
-/* Requested audio device name */
-CFStringRef requested_device_name_ref = NULL;
-char *requested_device_name = NULL;
+/*
+ * Threads
+ *
+ * Calls to Core Audio can take seconds or never return, above all with Bluetooth, and a device
+ * that was started may never ask for sound. The emulation must not wait for either. So
+ *  - all calls that deal with the device are made by a thread of their own (device_thread),
+ *    which brings the device to the state that's wanted,
+ *  - the emulation only fills the buffer. If nobody takes the sound out of it, that's
+ *    done by the clock (pace),
+ *  - the device's callback uses the buffer only while it holds ring_lock and it's connected.
+ */
 
-/* resolved device id */
+/* resolved device id; only for device_thread */
 static AudioDeviceID device = kAudioDeviceUnknown;
 
+static os_unfair_lock ring_lock = OS_UNFAIR_LOCK_INIT;
+static int connected = 0;                       /* the buffer may be read */
+static unsigned int ring_generation = 0;        /* the parameters the buffer was made for ... */
+static unsigned int device_generation = 0;      /* ... and those of the open device */
+
+/* what the open device was told to expect */
+static int device_channels = 1;
+
+/* counts how often the device has asked for sound */
+static atomic_uint renders;
+
+/* fragments the device needs at once, if that's more than one */
+static atomic_int least_count;
 
 /* the cyclic buffer containing m fragments */
 static volatile int16_t *ringbuffer;
@@ -94,6 +119,9 @@ static unsigned int bytes_in_fragment;
 
 /* Size of fragment (SWORDs) */
 static unsigned int swords_in_fragment;
+
+/* frames per second */
+static unsigned int wanted_rate;
 
 /* total number of fragments */
 static unsigned int fragment_count;
@@ -137,6 +165,9 @@ void sound_coreaudio_reserve(int on)
     reserve_wanted = on;
 }
 
+static void pace(void);
+static int room_count(void);
+
 /* ms of sound that still fit, -1: it isn't playing */
 int sound_coreaudio_room(void)
 {
@@ -145,7 +176,8 @@ int sound_coreaudio_room(void)
     if (!playing || fragments_per_second == 0) {
         return -1;
     }
-    room = (int)(fragment_count + reserve_now()) - fragments_in_queue;
+    pace();
+    room = room_count() - fragments_in_queue;
     return room > 0 ? (int)(room * 1000L / fragments_per_second) : 0;
 }
 
@@ -164,7 +196,17 @@ int sound_coreaudio_store(void)
 }
 
 #define RING_COUNT  (fragment_count + reserve_count)
-#define ROOM_COUNT  ((int)(fragment_count + reserve_now()))
+
+static int room_count(void)
+{
+    int count = (int)(fragment_count + reserve_now()), least = atomic_load(&least_count);
+
+    if (count < least) {
+        count = least;
+    }
+    return count < (int)RING_COUNT ? count : (int)RING_COUNT;
+}
+#define ROOM_COUNT  room_count()
 #else
 #define RING_COUNT  fragment_count
 #define ROOM_COUNT  fragment_count
@@ -173,13 +215,41 @@ int sound_coreaudio_store(void)
 /* number of interleaved channels (mono SID=1, stereo SID=2) */
 static int in_channels;
 
-/* bytes per input frame */
-static unsigned int in_frame_byte_size;
 
 
 /* ----- Audio Converter ------------------------------------------------ */
 
 static AudioConverterRef converter;
+
+/* What the emulation wants from the device. Protected by device_lock. */
+static struct {
+    int open, running, sleep;
+    int check;                      /* the devices of the Mac have changed */
+    int reopen;                     /* the device doesn't take any sound */
+    unsigned int generation;
+    AudioStreamBasicDescription in;
+    unsigned int frames;            /* of a fragment */
+    char *name;                     /* NULL: the default device */
+} wanted;
+static pthread_mutex_t device_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t device_cond = PTHREAD_COND_INITIALIZER;
+static unsigned int orders = 0, orders_done = 0;
+
+static void *device_thread(void *unused);
+
+/* with device_lock */
+static void wake_device_thread(void)
+{
+    static int started = 0;
+    pthread_t thread;
+
+    orders++;
+    if (!started && pthread_create(&thread, NULL, device_thread, NULL) == 0) {
+        pthread_detach(thread);
+        started = 1;
+    }
+    pthread_cond_broadcast(&device_cond);
+}
 
 #ifdef VICE_COCOA_UI
 /* The chips have a level that isn't 0 even if nothing is heard. Going to it at once at the
@@ -204,16 +274,12 @@ int sound_coreaudio_silent(void)
  * silence. It may, if this is on. */
 void sound_coreaudio_allow_sleep(int on)
 {
-    static int allowed = 0;
-    const AudioObjectPropertyAddress address = {
-        kAudioHardwarePropertySleepingIsAllowed, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster
-    };
-    UInt32 value = on ? 1 : 0;
-
-    if (on != allowed) {
-        allowed = on;
-        AudioObjectSetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, sizeof value, &value);
+    pthread_mutex_lock(&device_lock);
+    if (on != wanted.sleep) {
+        wanted.sleep = on;
+        wake_device_thread();
     }
+    pthread_mutex_unlock(&device_lock);
 }
 
 static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
@@ -234,8 +300,8 @@ static void smooth(int16_t *samples, unsigned int frames, unsigned int silent)
     for (f = 0; f < frames; f++) {
         int gap = f < silent;
 
-        for (c = 0; c < in_channels && c < 2; c++) {
-            int16_t *sample = samples + f * in_channels + c;
+        for (c = 0; c < device_channels && c < 2; c++) {
+            int16_t *sample = samples + f * device_channels + c;
             float out;
 
             if (gap != in_gap) {
@@ -278,16 +344,20 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
                                 AudioStreamPacketDescription** outDataPacketDescription,
                                 void * inUserData)
 {
+    const unsigned int in_frame_byte_size = sizeof(int16_t) * device_channels;
     UInt32 needed_frames = *ioNumberDataPackets;
     int needed_bytes = needed_frames * in_frame_byte_size;
     int queued_frames;
     int queued_bytes;
+    int locked, readable;
 
     int16_t *source;
     int16_t *dest;
 #ifdef VICE_COCOA_UI
     unsigned int all_frames = needed_frames, silent_frames = 0;
 #endif
+
+    atomic_fetch_add(&renders, 1);
 
     /* ensure our copy buffer is large enough */
     if (needed_bytes > copybuffer_size_bytes) {
@@ -299,13 +369,15 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
     dest = (int16_t *)copybuffer;
 
     /* prepare return buffer */
-    ioData->mBuffers[0].mNumberChannels = in_channels;
+    ioData->mBuffers[0].mNumberChannels = device_channels;
     ioData->mBuffers[0].mData = (void *)copybuffer;
     ioData->mBuffers[0].mDataByteSize = needed_bytes;
     ioData->mNumberBuffers = 1;
 
     /* Determine how much queued audio we have */
-    if (fragments_in_queue) {
+    locked = os_unfair_lock_trylock(&ring_lock);
+    readable = locked && connected && ring_generation == device_generation;
+    if (readable && fragments_in_queue) {
         queued_frames = frames_left_in_fragment + ((fragments_in_queue - 1) * frames_in_fragment);
     } else {
         queued_frames = 0;
@@ -316,7 +388,9 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
     if (needed_bytes > queued_bytes) {
         memset(dest, 0, needed_bytes - queued_bytes);
 #ifdef VICE_COCOA_UI
-        atomic_fetch_add(&gaps, 1);
+        if (readable) {
+            atomic_fetch_add(&gaps, 1);
+        }
         silent_frames = needed_frames - queued_frames;
 #endif
         dest = (int16_t *)(copybuffer + needed_bytes - queued_bytes);
@@ -325,7 +399,7 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
         needed_bytes    -= needed_bytes - queued_bytes;
     }
 
-    while (fragments_in_queue && needed_frames) {
+    while (readable && fragments_in_queue && needed_frames) {
 
         /*
          * Assemble a single block of samples for the converter
@@ -333,13 +407,13 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
 
         /* calc position in ring buffer */
         int sample_offset_in_fragment = frames_in_fragment - frames_left_in_fragment;
-        source = (int16_t *)ringbuffer + (swords_in_fragment * read_position) + (sample_offset_in_fragment * in_channels);
+        source = (int16_t *)ringbuffer + (swords_in_fragment * read_position) + (sample_offset_in_fragment * device_channels);
 
         if (needed_frames < frames_left_in_fragment) {
             /* The current fragement has more than enough, so it will be read from again next time. */
             memcpy(dest, source, needed_frames * in_frame_byte_size);
 
-            dest += needed_frames * in_channels;
+            dest += needed_frames * device_channels;
             frames_left_in_fragment -= needed_frames;
 
             needed_frames = 0;
@@ -347,13 +421,16 @@ static OSStatus converter_input(AudioConverterRef inAudioConverter,
             /* We'll need all the audio in the current frament. */
             memcpy(dest, source, frames_left_in_fragment * in_frame_byte_size);
 
-            dest += frames_left_in_fragment * in_channels;
+            dest += frames_left_in_fragment * device_channels;
             needed_frames -= frames_left_in_fragment;
             frames_left_in_fragment = frames_in_fragment;
 
             read_position = (read_position + 1) % RING_COUNT;
             atomic_fetch_sub(&fragments_in_queue, 1);
         }
+    }
+    if (locked) {
+        os_unfair_lock_unlock(&ring_lock);
     }
 
 #ifdef VICE_COCOA_UI
@@ -413,150 +490,90 @@ static CFIndex string_buf_size_for_utf8_char_length(CFIndex utf8Chars)
     return utf8Chars * 4 + 1;
 }
 
-static int determine_output_device_id(void)
+/* The device called `name', or the default device if it's NULL or not there. */
+static int determine_output_device_id(const char *name, AudioDeviceID *result, int quiet)
 {
     OSStatus err;
-    UInt32 size;
-    AudioDeviceID default_device;
+    UInt32 size, i, device_count;
+    AudioDeviceID default_device = kAudioDeviceUnknown;
+    AudioDeviceID *audio_devices;
+    char *used = NULL;
     AudioObjectPropertyAddress property_address = {
-        0,
+        kAudioHardwarePropertyDefaultOutputDevice,
         kAudioObjectPropertyScopeGlobal,
         kAudioObjectPropertyElementMaster
     };
 
-    /* get default audio device id */
-    property_address.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
     size = sizeof(default_device);
-    err = AudioObjectGetPropertyData(kAudioObjectSystemObject,
-                                     &property_address,
-                                     0,
-                                     NULL,
-                                     &size,
-                                     &default_device);
-    if (err != kAudioHardwareNoError) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): Failed to get default output device");
+    err = AudioObjectGetPropertyData(kAudioObjectSystemObject, &property_address, 0, NULL, &size, &default_device);
+    if (err != kAudioHardwareNoError || default_device == kAudioDeviceUnknown) {
+        if (!quiet) {
+            log_error(LOG_DEFAULT, "sound (coreaudio_init): Failed to get default output device");
+        }
         return -1;
     }
+    *result = default_device;
 
-    /* use the default audio device unless overridden */
-    device = default_device;
-
-    if (requested_device_name) {
-        log_message(LOG_DEFAULT, "sound (coreaudio_init): Searching for audio output device: %s", requested_device_name);
+    if (name && !quiet) {
+        log_message(LOG_DEFAULT, "sound (coreaudio_init): Searching for audio output device: %s", name);
     }
 
-    /* list audio devices */
     property_address.mSelector = kAudioHardwarePropertyDevices;
     size = 0;
     err = AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &property_address, 0, NULL, &size);
-    if (err != kAudioHardwareNoError) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): AudioObjectGetPropertyDataSize (kAudioHardwarePropertyDevices) failed: %d", (int)err);
-        return -1;
+    if (err != kAudioHardwareNoError || size == 0) {
+        return 0;
     }
-
-    UInt32 device_count = size / sizeof(AudioDeviceID);
-
-    AudioDeviceID *audio_devices = (AudioDeviceID *)(lib_calloc(device_count, sizeof(AudioDeviceID)));
-    if (audio_devices == NULL) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): Unable to allocate memory");
-        return -1;
-    }
-
+    audio_devices = lib_calloc(1, size);
     err = AudioObjectGetPropertyData(kAudioObjectSystemObject, &property_address, 0, NULL, &size, audio_devices);
-    if (err != kAudioHardwareNoError) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): AudioObjectGetPropertyData (kAudioHardwarePropertyDevices) failed: %d", (int)err);
-        lib_free(audio_devices);
-        audio_devices = NULL;
-        return -1;
-    }
+    device_count = err == kAudioHardwareNoError ? size / sizeof(AudioDeviceID) : 0;
 
-    CFStringRef device_name_ref = NULL;
-    char * device_name = NULL;
-    CFIndex buffer_size = 0;
+    for (i = 0; i < device_count; i++) {
+        CFStringRef device_name_ref = NULL;
+        char *device_name;
+        CFIndex buffer_size;
 
-    /* search list of output devices for matching name */
-    for(UInt32 i = 0; i < device_count; ++i) {
+        /* A device may be gone again meanwhile, that's no reason to give up. */
         property_address.mSelector = kAudioDevicePropertyStreams;
         property_address.mScope = kAudioDevicePropertyScopeOutput;
-
         size = 0;
         err = AudioObjectGetPropertyDataSize(audio_devices[i], &property_address, 0, NULL, &size);
-        if (err != kAudioHardwareNoError) {
-            log_error(LOG_DEFAULT, "sound (coreaudio_init): AudioObjectGetPropertyDataSize (kAudioDevicePropertyStreamConfiguration) failed: %d", (int)err);
-            lib_free(audio_devices);
-            audio_devices = NULL;
-            return -1;
+        if (err != kAudioHardwareNoError || size == 0) {
+            continue;
         }
-
-        bool outputs_found = size > 0;
-
-        /* get device name */
         size = sizeof(device_name_ref);
         property_address.mSelector = kAudioDevicePropertyDeviceNameCFString;
         err = AudioObjectGetPropertyData(audio_devices[i], &property_address, 0, NULL, &size, &device_name_ref);
-        if (err != kAudioHardwareNoError) {
-            log_error(LOG_DEFAULT, "sound (coreaudio_init): AudioObjectGetPropertyData (kAudioDevicePropertyDeviceNameCFString) failed: %d", (int)err);
-            lib_free(audio_devices);
-            audio_devices = NULL;
-            return -1;
+        if (err != kAudioHardwareNoError || device_name_ref == NULL) {
+            continue;
         }
 
         buffer_size = string_buf_size_for_utf8_char_length(CFStringGetLength(device_name_ref));
         device_name = lib_calloc(1, buffer_size);
-
-        if(!CFStringGetCString(device_name_ref, device_name, buffer_size, kCFStringEncodingUTF8)) {
+        if (!CFStringGetCString(device_name_ref, device_name, buffer_size, kCFStringEncodingUTF8)) {
             strcpy(device_name, "");
         }
+        CFRelease(device_name_ref);
 
-        if (!outputs_found) {
-            log_message(LOG_DEFAULT, "sound (coreaudio_init): Found audio device with no outputs: %s", device_name);
-            lib_free(device_name);
-            continue;
+        if (!quiet) {
+            log_message(LOG_DEFAULT, "sound (coreaudio_init): Found output audio device: %s%s",
+                        device_name, audio_devices[i] == default_device ? " (Default)" : "");
         }
-
-        if (audio_devices[i] == default_device) {
-            log_message(LOG_DEFAULT, "sound (coreaudio_init): Found output audio device: %s (Default)", device_name);
+        if (name && strcmp(name, device_name) == 0) {
+            *result = audio_devices[i];
+        }
+        if (*result == audio_devices[i]) {
+            lib_free(used);
+            used = device_name;
         } else {
-            log_message(LOG_DEFAULT, "sound (coreaudio_init): Found output audio device: %s", device_name);
-        }
-
-        if (requested_device_name == NULL) {
             lib_free(device_name);
-            continue;
         }
-
-        if (kCFCompareEqualTo == CFStringCompare(requested_device_name_ref, device_name_ref, 0)) {
-            /* matches the requested audio device */
-            device = audio_devices[i];
-        }
-
-        lib_free(device_name);
     }
-
+    if (!quiet && used) {
+        log_message(LOG_DEFAULT, "sound (coreaudio_init): Using output audio device: %s", used);
+    }
+    lib_free(used);
     lib_free(audio_devices);
-    audio_devices = NULL;
-
-    /* get final device name */
-    device_name_ref = NULL;
-    size = sizeof(device_name_ref);
-    property_address.mSelector = kAudioDevicePropertyDeviceNameCFString;
-    err = AudioObjectGetPropertyData(device, &property_address, 0, NULL, &size, &device_name_ref);
-    if (err != kAudioHardwareNoError) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): AudioObjectGetPropertyData (kAudioDevicePropertyDeviceNameCFString) failed: %d", (int)err);
-        return -1;
-    }
-
-    buffer_size = string_buf_size_for_utf8_char_length(CFStringGetLength(device_name_ref));
-    device_name = lib_calloc(1, buffer_size);
-
-    if(!CFStringGetCString(device_name_ref, device_name, buffer_size, kCFStringEncodingUTF8)) {
-        strcpy(device_name, "");
-    }
-
-    log_message(LOG_DEFAULT, "sound (coreaudio_init): Using output audio device: %s", device_name);
-
-    lib_free(device_name);
-
     return 0;
 }
 
@@ -590,12 +607,16 @@ static OSStatus audio_render(void *inRefCon,
                                            NULL);
 }
 
-static int audio_open(AudioStreamBasicDescription *in)
+/* the most that's expected to be asked for at once */
+#define MOST_FRAMES     4096
+
+static int audio_open(AudioStreamBasicDescription *in, const char *name, unsigned int fragment)
 {
     OSStatus err;
     AudioComponentDescription desc;
     AudioStreamBasicDescription out;
-    UInt32 size;
+    UInt32 size, frames;
+    double needed;
     AudioComponent output_component;
 
     /* find the default audio component */
@@ -620,7 +641,7 @@ static int audio_open(AudioStreamBasicDescription *in)
     }
 
     /* select output device */
-    if(determine_output_device_id()) {
+    if (determine_output_device_id(name, &device, 0)) {
         return -1;
     }
 
@@ -703,20 +724,21 @@ static int audio_open(AudioStreamBasicDescription *in)
     size = sizeof(AudioValueRange);
 
     err = AudioObjectGetPropertyData(device, &frame_size_range_address, 0, NULL, &size, &range);
-    if (err) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): error getting kAudioDevicePropertyBufferFrameSizeRange");
-        return -1;
+    if (err || range.mMaximum < 1) {
+        log_warning(LOG_DEFAULT, "sound (coreaudio_init): error getting kAudioDevicePropertyBufferFrameSizeRange");
+        range.mMinimum = 0;
+        range.mMaximum = MOST_FRAMES;
     }
 
     /* Limit the buffer size to the supported range */
-    size = frames_in_fragment;
+    size = fragment;
     if (size < (UInt32)range.mMinimum) {
         size = (UInt32)range.mMinimum;
     } else if (size > (UInt32)range.mMaximum) {
         size = (UInt32)range.mMaximum;
     }
 
-    log_message(LOG_DEFAULT, "sound (coreaudio_init): audio frame buffer size in samples min: %f max: %f fragment size: %u, chosen: %u", range.mMinimum, range.mMaximum, frames_in_fragment, (unsigned int)size);
+    log_message(LOG_DEFAULT, "sound (coreaudio_init): audio frame buffer size in samples min: %f max: %f fragment size: %u, chosen: %u", range.mMinimum, range.mMaximum, fragment, (unsigned int)size);
 
     /* set the buffer size */
     AudioObjectPropertyAddress buffer_size_address = {
@@ -727,13 +749,26 @@ static int audio_open(AudioStreamBasicDescription *in)
 
     err = AudioObjectSetPropertyData(device, &buffer_size_address, 0, NULL, sizeof(UInt32), &size);
     if (err) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): error setting buffer size to %u", (unsigned int)size);
-        return -1;
+        log_warning(LOG_DEFAULT, "sound (coreaudio_init): error setting buffer size to %u", (unsigned int)size);
     }
+
+    /* A device needn't do as it's told: Bluetooth and others may ask for more at once. With a
+     * smaller limit they would get an error each time and never any sound. */
+    frames = size;
+    size = sizeof(frames);
+    err = AudioObjectGetPropertyData(device, &buffer_size_address, 0, NULL, &size, &frames);
+    if (err) {
+        frames = fragment;
+    }
+    log_message(LOG_DEFAULT, "sound (coreaudio_init): the device takes %u frames at once, %dHz",
+                (unsigned int)frames, (int)out.mSampleRate);
+    needed = out.mSampleRate > 0 ? frames * in->mSampleRate / out.mSampleRate : frames;
+    atomic_store(&least_count, needed > fragment ? (int)(needed / fragment) + 2 : 0);
+
+    size = frames > MOST_FRAMES ? frames : MOST_FRAMES;
     err = AudioUnitSetProperty(outputUnit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &size, sizeof(size));
     if (err) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): error setting max frames per slice to %u", (unsigned int)size);
-        return -1;
+        log_warning(LOG_DEFAULT, "sound (coreaudio_init): error setting max frames per slice to %u", (unsigned int)size);
     }
 
     /* open converter */
@@ -804,6 +839,198 @@ static void audio_close(void)
     }
 
     converter_close();
+    lib_free(copybuffer);
+    copybuffer = NULL;
+    copybuffer_size_bytes = 0;
+}
+
+/* ----- Device thread ---------------------------------------------------- */
+
+static OSStatus devices_changed(AudioObjectID object, UInt32 count,
+                                const AudioObjectPropertyAddress *addresses, void *unused)
+{
+    pthread_mutex_lock(&device_lock);
+    wanted.check = 1;
+    wake_device_thread();
+    pthread_mutex_unlock(&device_lock);
+    return noErr;
+}
+
+/* Is another device to be used now, or has the one in use gone? */
+static int device_is_outdated(const char *name)
+{
+    AudioObjectPropertyAddress address = {
+        kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster
+    };
+    AudioDeviceID now;
+    UInt32 alive = 0, size = sizeof alive;
+
+    if (determine_output_device_id(name, &now, 1)) {
+        return 0;       /* there's none at all, or not yet */
+    }
+    return now != device
+           || AudioObjectGetPropertyData(device, &address, 0, NULL, &size, &alive) != noErr || !alive;
+}
+
+static void *device_thread(void *unused)
+{
+    AudioObjectPropertyAddress address = {
+        kAudioHardwarePropertyRunLoop, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMaster
+    };
+    CFRunLoopRef no_run_loop = NULL;
+    AudioStreamBasicDescription in;
+    unsigned int order, generation, frames, open_generation = 0;
+    int open, running, sleep, check, reopen;
+    int is_open = 0, is_running = 0, is_sleep = 0;
+    char *name;
+
+    /* Core Audio shall not need the main thread, it may be busy with the emulation */
+    AudioObjectSetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, sizeof no_run_loop, &no_run_loop);
+    address.mSelector = kAudioHardwarePropertyDefaultOutputDevice;
+    AudioObjectAddPropertyListener(kAudioObjectSystemObject, &address, devices_changed, NULL);
+    address.mSelector = kAudioHardwarePropertyDevices;
+    AudioObjectAddPropertyListener(kAudioObjectSystemObject, &address, devices_changed, NULL);
+
+    while (1) {
+        pthread_mutex_lock(&device_lock);
+        while (orders_done == orders) {
+            pthread_cond_wait(&device_cond, &device_lock);
+        }
+        order = orders;
+        open = wanted.open;
+        running = wanted.running;
+        sleep = wanted.sleep;
+        check = wanted.check;
+        reopen = wanted.reopen;
+        wanted.check = wanted.reopen = 0;
+        generation = wanted.generation;
+        in = wanted.in;
+        frames = wanted.frames;
+        name = wanted.name ? lib_strdup(wanted.name) : NULL;
+        pthread_mutex_unlock(&device_lock);
+
+        if (check && open && !reopen) {
+            /* several changes come one after the other when headphones are connected */
+            usleep(200000);
+            reopen = !is_open || device_is_outdated(name);
+            if (reopen) {
+                log_message(LOG_DEFAULT, "sound (coreaudio): the output device has changed");
+            }
+        }
+        if (is_open && (!open || reopen || generation != open_generation)) {
+            audio_close();
+            is_open = is_running = 0;
+        }
+        if (open && !is_open && (reopen || generation != open_generation)) {
+            open_generation = generation;
+            device_channels = in.mChannelsPerFrame;
+            os_unfair_lock_lock(&ring_lock);
+            device_generation = generation;
+            os_unfair_lock_unlock(&ring_lock);
+            if (audio_open(&in, name, frames) == 0) {
+                is_open = 1;
+            } else {
+                audio_close();
+            }
+#ifdef VICE_COCOA_UI
+            atomic_store(&fade_wanted, 1);
+#endif
+        }
+        if (is_open && running && !is_running) {
+            is_running = 1;
+            if (audio_start() < 0) {
+                log_error(LOG_DEFAULT, "sound (coreaudio_init): could not start audio");
+            }
+        } else if (is_open && !running && is_running) {
+            is_running = 0;
+            if (audio_stop() < 0) {
+                log_error(LOG_DEFAULT, "sound (coreaudio_init): could not stop audio");
+            }
+        }
+        if (sleep != is_sleep) {
+            UInt32 value = sleep ? 1 : 0;
+
+            is_sleep = sleep;
+            address.mSelector = kAudioHardwarePropertySleepingIsAllowed;
+            AudioObjectSetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, sizeof value, &value);
+        }
+        lib_free(name);
+
+        pthread_mutex_lock(&device_lock);
+        orders_done = order;
+        pthread_cond_broadcast(&device_cond);
+        pthread_mutex_unlock(&device_lock);
+    }
+    return NULL;
+}
+
+/* ----- The clock instead of a device that takes no sound ------------------- */
+
+#define STALLED_MS      150
+#define RETRY_MS        4000
+#define RETRIES         3
+
+static tick_t last_render, clock_from, last_try;
+static unsigned int renders_seen;
+static int by_clock = 0, retries = 0;
+
+static void pace_start(void)
+{
+    last_render = tick_now();
+    renders_seen = atomic_load(&renders);
+    by_clock = 0;
+}
+
+static void pace(void)
+{
+    const tick_t second = tick_per_second();
+    const unsigned int rate = frames_in_fragment ? wanted_rate / frames_in_fragment : 0;
+    unsigned int now_seen = atomic_load(&renders);
+    tick_t now = tick_now();
+    uint64_t due;
+
+    if (!connected || rate == 0) {
+        return;
+    }
+    if (now_seen != renders_seen) {
+        renders_seen = now_seen;
+        last_render = now;
+        if (by_clock) {
+            log_message(LOG_DEFAULT, "sound (coreaudio): the device plays");
+        }
+        by_clock = retries = 0;
+        return;
+    }
+    if (!by_clock) {
+        if ((tick_t)(now - last_render) < second / 1000 * STALLED_MS) {
+            return;
+        }
+        by_clock = 1;
+        clock_from = last_try = now;
+        log_message(LOG_DEFAULT, "sound (coreaudio): the device takes no sound, going on without it");
+    }
+    due = (uint64_t)(tick_t)(now - clock_from) * rate / second;
+    if (due > 0) {
+        clock_from += (tick_t)(due * second / rate);
+        os_unfair_lock_lock(&ring_lock);
+        while (due > 0 && fragments_in_queue > 0) {
+            read_position = (read_position + 1) % RING_COUNT;
+            frames_left_in_fragment = frames_in_fragment;
+            atomic_fetch_sub(&fragments_in_queue, 1);
+            due--;
+        }
+        os_unfair_lock_unlock(&ring_lock);
+    }
+    if (retries < RETRIES && (tick_t)(now - last_try) > second / 1000 * RETRY_MS) {
+        last_try = now;
+        retries++;
+        pthread_mutex_lock(&device_lock);
+        if (orders_done == orders) {
+            wanted.reopen = 1;
+            wake_device_thread();
+        }
+        pthread_mutex_unlock(&device_lock);
+    }
 }
 
 /* ---------- coreaudio VICE API ------------------------------------------ */
@@ -814,19 +1041,9 @@ static int coreaudio_init(const char *param, int *speed,
                           int *fragsize, int *fragnr, int *channels)
 {
     AudioStreamBasicDescription in;
-    int result;
 
     /* store fragment parameters */
-    if (param) {
-        requested_device_name_ref = CFStringCreateWithCString(NULL, param, kCFStringEncodingUTF8);
-
-        CFIndex buffer_size = string_buf_size_for_utf8_char_length(CFStringGetLength(requested_device_name_ref));
-        requested_device_name = lib_calloc(1, buffer_size);
-
-        if(!CFStringGetCString(requested_device_name_ref, requested_device_name, buffer_size, kCFStringEncodingUTF8)) {
-            strcpy(requested_device_name, "");
-        }
-    }
+    wanted_rate = (unsigned int)*speed;
     fragment_count = *fragnr;
     frames_in_fragment = *fragsize;
     in_channels = *channels;
@@ -834,9 +1051,6 @@ static int coreaudio_init(const char *param, int *speed,
     /* the size of a fragment in bytes and SWORDs */
     swords_in_fragment = frames_in_fragment * in_channels;
     bytes_in_fragment = swords_in_fragment * sizeof(int16_t);
-
-    /* the size of a sample */
-    in_frame_byte_size = sizeof(int16_t) * in_channels;
 
     /* allocate sound buffers */
 #ifdef VICE_COCOA_UI
@@ -857,13 +1071,21 @@ static int coreaudio_init(const char *param, int *speed,
     in.mBitsPerChannel = 8 * sizeof(int16_t);
     in.mReserved = 0;
 
-    /* setup audio device */
-    result = audio_open(&in);
-    if (result < 0) {
-        return result;
-    }
+    /* the device is opened by its thread, and there's a clock until it plays */
+    retries = 0;
+    atomic_store(&least_count, 0);
+    pthread_mutex_lock(&device_lock);
+    wanted.open = 1;
+    wanted.in = in;
+    wanted.frames = frames_in_fragment;
+    wanted.generation++;
+    lib_free(wanted.name);
+    wanted.name = param && *param ? lib_strdup(param) : NULL;
+    os_unfair_lock_lock(&ring_lock);
+    ring_generation = wanted.generation;
+    os_unfair_lock_unlock(&ring_lock);
+    pthread_mutex_unlock(&device_lock);
 
-    /* Report initialization or startup failures to the sound system. */
     return coreaudio_resume();
 }
 
@@ -898,6 +1120,7 @@ static int coreaudio_write(int16_t *pbuf, size_t nr)
 
 static int coreaudio_bufferspace(void)
 {
+    pace();
 #ifdef VICE_COCOA_UI
     int room = ROOM_COUNT - fragments_in_queue;
 
@@ -907,61 +1130,73 @@ static int coreaudio_bufferspace(void)
 #endif
 }
 
-static void coreaudio_close(void)
+/* the callback doesn't use the buffer any more after this */
+static void disconnect(void)
 {
 #ifdef VICE_COCOA_UI
     playing = 0;
 #endif
-    audio_close();
+    os_unfair_lock_lock(&ring_lock);
+    connected = 0;
+    os_unfair_lock_unlock(&ring_lock);
+}
 
+static void coreaudio_close(void)
+{
+    struct timeval now;
+    struct timespec until;
+    unsigned int order;
+
+    disconnect();
     lib_free((void *)ringbuffer);
-    lib_free((void *)copybuffer);
-
     ringbuffer = NULL;
-    copybuffer = NULL;
-    copybuffer_size_bytes = 0;
 
-    if (requested_device_name_ref) {
-        CFRelease(requested_device_name_ref);
-        requested_device_name_ref = NULL;
+    pthread_mutex_lock(&device_lock);
+    wanted.open = wanted.running = 0;
+    wake_device_thread();
+    order = orders;
+    /* normally it's stopped after this, but it isn't waited for longer */
+    gettimeofday(&now, NULL);
+    until.tv_sec = now.tv_sec + (now.tv_usec >= 500000);
+    until.tv_nsec = (now.tv_usec + 500000) % 1000000 * 1000;
+    while ((int)(orders_done - order) < 0) {
+        if (pthread_cond_timedwait(&device_cond, &device_lock, &until) != 0) {
+            break;
+        }
     }
-
-    if(requested_device_name) {
-        lib_free(requested_device_name);
-        requested_device_name = NULL;
-    }
+    pthread_mutex_unlock(&device_lock);
 }
 
 static int coreaudio_suspend(void)
 {
-#ifdef VICE_COCOA_UI
-    playing = 0;
-#endif
-    int result = audio_stop();
-    if (result < 0) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): could not stop audio");
-    }
-    return result;
+    disconnect();
+    pthread_mutex_lock(&device_lock);
+    wanted.running = 0;
+    wake_device_thread();
+    pthread_mutex_unlock(&device_lock);
+    return 0;
 }
 
 static int coreaudio_resume(void)
 {
-    int result;
-
     /* reset buffers before resume */
+    os_unfair_lock_lock(&ring_lock);
     read_position = 0;
     write_position = 0;
     fragments_in_queue = 0;
     frames_left_in_fragment = frames_in_fragment;
+    connected = 1;
+    os_unfair_lock_unlock(&ring_lock);
+    pace_start();
 
-    result = audio_start();
-    if (result < 0) {
-        log_error(LOG_DEFAULT, "sound (coreaudio_init): could not start audio");
-    }
+    pthread_mutex_lock(&device_lock);
+    wanted.running = 1;
+    wake_device_thread();
+    pthread_mutex_unlock(&device_lock);
 #ifdef VICE_COCOA_UI
-    playing = result >= 0;
+    playing = 1;
 #endif
-    return result;
+    return 0;
 }
 
 static const sound_device_t coreaudio_device =

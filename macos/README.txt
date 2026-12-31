@@ -38,6 +38,9 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-31  Fixed: the emulators hung with AirPods and other outputs that take more sound at
+            once than asked for, or none (issue 1). The emulation doesn't wait for the sound
+            output any more. The sound follows when headphones are connected or removed.
 2026-12-30  Plus/4: BASIC programs that were saved while GRAPHIC was on ($4001) start with
             Autostart. They are loaded to the BASIC start, as with DLOAD.
 2026-12-28  What is set in the picture and sound panels of the status bar (CRT emulation,
