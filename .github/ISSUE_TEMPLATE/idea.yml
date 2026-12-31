@@ -1,10 +1,22 @@
-name: Suggest something
-description: An idea for the macOS version of VICE
+name: Suggest an idea
+description: An idea for the Mac interface of this version
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas about the Mac interface are welcome: windows, menus, panels, the status bar, shortcuts, the VSID player.
+        The emulation itself stays as the VICE team made it, so ideas that would change how VICE works at its core can't be accepted here.
   - type: textarea
     id: idea
     attributes:
       label: What would you like?
     validations:
       required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: My idea is about the Mac interface and does not change the emulation itself.
+          required: true

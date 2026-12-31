@@ -1,5 +1,5 @@
 VICE 3.11 - native macOS (Aqua) version for Apple Silicon
-r3Silic0n, 2026-12-27
+r3Silic0n, 2026-12-31
 
 This is an unofficial version, made by r3Silic0n (Csaba Virag). VICE itself is the
 work of the VICE team, who have nothing to do with this version: please don't report
@@ -38,6 +38,7 @@ WHAT IS NATIVE
 Files can be dropped on the window or on the application icon.
 
 CHANGES
+2026-12-31  RELEASE v3.11-261231, macOS build 261231.1
 2026-12-31  Fixed: the emulators hung with AirPods and other outputs that take more sound at
             once than asked for, or none (issue 1). The emulation doesn't wait for the sound
             output any more. The sound follows when headphones are connected or removed.
@@ -81,6 +82,7 @@ CHANGES
 2026-12-27  Fixed: droiD64 started a second emulator if the running one was paused, had its
             monitor or a dialog open, or asked what to do after a crash. Now the dialog is
             cancelled or the pause ended, and the program starts in the running emulator.
+2026-12-26  RELEASE v3.11-261226, macOS build 261226.8
 2026-12-26  The complete source is part of the package. Every file of VICE that was changed
             says so. The programs work the same as in build 261226.7.
 2026-12-26  The About panel shows the number of the macOS build next to VICE's version. It's
